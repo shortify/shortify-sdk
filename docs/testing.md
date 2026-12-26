@@ -55,6 +55,8 @@ Use the coordinates shown in [Kotlin](../kotlin/README.md) or [Java](../java/REA
 
 ## Mobile checks
 
+For [React Native](../examples/react-native/README.md) and [Flutter](../examples/flutter/README.md), use the [Link lab checklist](../examples/mobile.md). Both apps use published packages and default to analytics off. The unit tests run without credentials. Use a dedicated test workspace for live attribution.
+
 Try the [Android](../examples/android/README.md) and [iOS](../examples/ios/README.md) samples without credentials. Replace the example host, app identifiers and public client key only for your own integration. Check cold starts, resumed apps and fallback screens. Verify domain association on signed physical builds before launch.
 
 ```sh

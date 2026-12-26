@@ -15,8 +15,8 @@ Create a short URL on your server, resolve it in a browser or open a product dir
 | Shared Android and iOS code | [Kotlin Multiplatform](kotlin/README.md) | All mobile operations, with an Android Play referrer helper |
 | Android in Kotlin or Java | [Android guide](docs/android.md) · [sample app](examples/android/README.md) | App Links, Java futures, install attribution |
 | iOS in Swift | [Swift Package](swift/README.md) · [iOS guide](docs/ios.md) · [sample app](examples/ios/README.md) | Universal Links, async/await, first opens |
-| React Native | [Native JS entry point](javascript/README.md#native-javascript) | Mobile APIs with a compatible native Fetch runtime |
-| Flutter | [Dart](dart/README.md) | Android and iOS via `dart:io` |
+| React Native | [Native JS entry point](javascript/README.md#native-javascript) · [sample app](examples/react-native/README.md) | Android and iOS links, first opens and events |
+| Flutter | [Dart](dart/README.md) · [sample app](examples/flutter/README.md) | Android and iOS links, first opens and events |
 | Kotlin/JVM | [ShortifyServer](kotlin/README.md#kotlin-server) | Server operations with suspending calls |
 | Java 17+ | [Java](java/README.md) | Server operations with typed responses |
 | Python 3.11+ | [Python](python/README.md) | Server operations with typed dictionaries and iterators |
