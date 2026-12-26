@@ -7,7 +7,7 @@ The [checks workflow](../.github/workflows/checks.yml) tests pull requests and c
 1. Run `python3 ci/version.py --bump 0.1.1` for a new version. Replace the release notes placeholders in both changelogs. Review the diff, run `sh check.sh contract`, then merge the candidate into `main`. The initial version is already prepared.
 2. Start **Release SDKs** on `main` with the exact number from `VERSION` and target `verify`. Review the checks and artifacts. Confirm registry ownership, API compatibility, notices and signed mobile link behavior before publication.
 3. Start it again on `main` with target `github`. Review the commit in the `release` environment. Approval creates `vX.Y.Z` for SwiftPM and Composer and `go/vX.Y.Z` for the Go submodule at the same commit. It also creates the GitHub release with a standalone Swift package and checksum. This is a public source release.
-4. Select the new **tag** `vX.Y.Z` when starting the workflow for a specific registry. The CLI examples below also work when the web interface only lists branches. Each selected registry requires environment approval. Use `all` only when all seven registries are ready and none has this version.
+4. Select the new **tag** `vX.Y.Z` when starting the workflow for a specific registry. The CLI examples below also work when the web interface only lists branches. Each selected registry requires environment approval. For the first release, select individual targets and follow the [first release checklist](#first-release-checklist). Use `all` only for later releases when all seven registries are ready and none has this version.
 5. Approve npm staging with 2FA and review the validated Maven deployment in [Central](https://central.sonatype.com/publishing/deployments). Verify fresh installs without credentials or local path overrides. Announce the packages that are available.
 
 ```sh
@@ -24,18 +24,28 @@ The gate checks the exact ref and commit, both tags, stable version and GitHub r
 
 ## Publisher configuration
 
-Use `shortify/shortify-sdk` and workflow filename `release.yml` when configuring trusted publishers. Use the matching environment below when supported. Keep credentials in that environment only. Keep repository and organization access restricted to the maintainers who need it.
+For GitHub trusted publishers use owner `shortify`, repository `shortify-sdk` and workflow filename `release.yml`. Bind each publisher to the environment below when supported. Store secrets only in the corresponding approval-protected environment. Check the owner and repository ID again if a repository is ever transferred or recreated.
 
 | Target and environment | Package | One-time configuration |
 | --- | --- | --- |
 | `github` / `release` | SwiftPM, Go, PHP | Only the built-in GitHub token needs write access to create the source tags. [Submit the repository](https://packagist.org/packages/submit) once to Packagist as `shortify/sdk` and enable GitHub updates. |
 | `maven` | `com.shortify:shortify` and `com.shortify:shortify-java` | Verify [namespace](https://central.sonatype.org/register/namespace/) access, [publisher eligibility](https://central.sonatype.org/publish/maven-central-publishing-limits/) and the [public signing key](https://central.sonatype.org/publish/requirements/gpg/). Add the four secrets below. |
-| `npm` | `@shortify/sdk` | Control the `@shortify` scope and enable 2FA. For the first [staged upload](https://docs.npmjs.com/cli/v11/commands/npm-stage/) use the short-lived `NPM_BOOTSTRAP_TOKEN` secret with package creation rights. After approval, configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for staging, remove the secret and revoke the token. |
+| `npm` | `@shortify/sdk` | Control the `@shortify` scope and enable 2FA. For the first [staged upload](https://docs.npmjs.com/cli/v11/commands/npm-stage/) use the short-lived `NPM_BOOTSTRAP_TOKEN` secret with package creation rights. Limit the token to staging in the `@shortify` scope and keep 2FA bypass disabled. |
 | `pypi` | `shortify-sdk` | Configure a [pending PyPI trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/) for the initial release. The Python import is `shortify_sdk`. |
 | `nuget` | `Shortify.Sdk` | Configure a [NuGet publishing policy](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing) allowing this package ID. Set environment variable `NUGET_USER` to the publishing account's username. |
 | `rubygems` | `shortify-sdk` | Set up a [pending RubyGems publisher](https://guides.rubygems.org/trusted-publishing/) and set `RUBYGEMS_OWNER` to the account's numeric owner ID for the first release. |
 | `crates-io` | `shortify` | For the first upload use a short-lived `CRATES_IO_BOOTSTRAP_TOKEN` secret with permission to publish a new crate. Configure [trusted publishing](https://crates.io/docs/trusted-publishing) after creation, remove the secret and revoke the token. |
-| `pub-dev` | `shortify` | [Publish the first version](https://dart.dev/tools/pub/publishing) from the checked-out release tag with `cd dart && dart pub publish` using a Google account. Transfer it to the verified publisher. Enable [automated publishing](https://dart.dev/tools/pub/automated-publishing) with tag pattern `v{{version}}`. Start subsequent releases from the version tag. |
+| `pub-dev` | `shortify` | [Publish the first version](https://dart.dev/tools/pub/publishing) from the checked-out release tag with `cd dart && dart pub publish` using a Google account. Transfer it to the verified publisher. Configure [automated publishing](https://dart.dev/tools/pub/automated-publishing) for subsequent releases as described below. |
+
+### First release checklist
+
+After both source tags exist, check that SwiftPM resolves the root tag, Go resolves the submodule tag and Packagist lists the stable version. Each registry has an independent approval. A pending approval for one registry does not block the others.
+
+- Confirm that **PyPI** and **RubyGems** list the pending publishers and that the **NuGet** policy is active. A pending publisher does not reserve a package name. After the first upload, verify ownership and the continuing publisher permissions.
+- **npm** requires a separate approval. Review and approve the staged version with 2FA. Remove `NPM_BOOTSTRAP_TOKEN` from GitHub and revoke it on npm. Configure [trusted publishing](https://docs.npmjs.com/trusted-publishers/) for `npm stage publish` only, close enough to the next release to complete its first use within two days. The job uses token authentication whenever the secret exists.
+- **crates.io** supports OpenID Connect (OIDC) after the first release. Enable trusted publishing for the crate and the `crates-io` environment. Revoke the new-crate token and delete `CRATES_IO_BOOTSTRAP_TOKEN` from GitHub so the job uses OIDC.
+- **pub.dev** requires an interactive first upload from a clean checkout of the release tag. After the transfer, open the package’s **Admin** page and select GitHub Actions. Set the repository to `shortify/shortify-sdk`, the tag pattern to `v{{version}}` and the required environment to `pub-dev`. Check **Enable publishing from `workflow_dispatch` events**. Leave push events disabled. A tag selected in **Run workflow** is a manual dispatch, even when it points to a release. Start the `pub-dev` job with the **next** version’s tag.
+- **Maven Central** requires a suitable publishing plan. Check that the public certificate is retrievable by its signing key ID before starting the job.
 
 ### Maven Central
 
@@ -45,8 +55,10 @@ The build generates POMs, sources, API documentation, metadata and binaries for 
 | --- | --- |
 | `MAVEN_CENTRAL_USERNAME` | [Portal token](https://central.sonatype.com/usertoken) username |
 | `MAVEN_CENTRAL_PASSWORD` | Portal token password |
-| `MAVEN_SIGNING_KEY` | ASCII-armored private signing key, with real line breaks |
+| `MAVEN_SIGNING_KEY` | ASCII-armored secret signing subkey with real line breaks. Keep the primary key offline |
 | `MAVEN_SIGNING_PASSWORD` | Signing key passphrase |
+
+Use a dedicated signing subkey and keep an encrypted backup, a revocation certificate and the passphrase in secure storage. Keep the passphrase separate from the backup. Test a signature against the public key retrieved from a [Central-supported keyserver](https://central.sonatype.org/publish/requirements/gpg/). Record renewal dates for the Portal token and signing key in private operations documentation.
 
 The deployment uses the [Central Portal API](https://central.sonatype.org/publish/publish-portal-api/) with `USER_MANAGED`. The workflow stops after validation. Record the deployment ID, check the files and finish in the portal. Never paste a key into a workflow input, issue or build log.
 
