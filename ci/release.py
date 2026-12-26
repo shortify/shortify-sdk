@@ -15,13 +15,13 @@ TARGETS = ("verify", "github", "all", "r2", *REGISTRIES)
 
 
 def matrix(target):
-    # Standalone CI uses the stable macOS pool. Keep release rehearsals and
+    # Standalone CI uses the Intel pool. Keep release rehearsals and
     # publishing on the same pinned Xcode toolchain.
     if target != "check" and target not in TARGETS:
         raise ValueError("Unknown release target")
     if target == "r2":
         target = "maven"
-    apple_runner = "macos-26" if target == "check" else "xcode-27"
+    apple_runner = "macos-26-intel" if target == "check" else "xcode-27"
     suites = (target,) if target in REGISTRIES else ("swift", "go-php", *REGISTRIES)
     return {"include": [
         {"suite": suite, "os": apple_runner if suite in ("maven", "swift") else "ubuntu-24.04"}

@@ -20,6 +20,9 @@ kotlin {
         withHostTest {}
         compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
     }
+    // The Intel CI simulator runs in a separate Gradle invocation. Never add
+    // its test target to the published module metadata.
+    if (providers.gradleProperty("shortifyIntelTest").isPresent) iosX64()
     listOf(iosArm64(), iosSimulatorArm64()).forEach { target ->
         // Keep developer machine paths out of distributed Kotlin/Native IR.
         target.compilerOptions {
