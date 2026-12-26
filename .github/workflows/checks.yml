@@ -40,7 +40,7 @@ jobs:
           git diff --exit-code
       - id: suites
         env:
-          TARGET: ${{ inputs.target || 'verify' }}
+          TARGET: ${{ inputs.target || 'check' }}
         run: echo "matrix=$(python3 ci/release.py matrix "$TARGET")" >> "$GITHUB_OUTPUT"
 
   test:

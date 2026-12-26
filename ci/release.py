@@ -15,13 +15,16 @@ TARGETS = ("verify", "github", "all", "r2", *REGISTRIES)
 
 
 def matrix(target):
-    if target not in TARGETS:
+    # Standalone CI uses the stable macOS pool. Keep release rehearsals and
+    # publishing on the same pinned Xcode toolchain.
+    if target != "check" and target not in TARGETS:
         raise ValueError("Unknown release target")
     if target == "r2":
         target = "maven"
+    apple_runner = "macos-26" if target == "check" else "xcode-27"
     suites = (target,) if target in REGISTRIES else ("swift", "go-php", *REGISTRIES)
     return {"include": [
-        {"suite": suite, "os": "xcode-27" if suite in ("maven", "swift") else "ubuntu-24.04"}
+        {"suite": suite, "os": apple_runner if suite in ("maven", "swift") else "ubuntu-24.04"}
         for suite in suites
     ]}
 
@@ -113,7 +116,7 @@ def create_release(version):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("mode", choices=["matrix", "check", "create"])
-    parser.add_argument("target", choices=TARGETS)
+    parser.add_argument("target", choices=("check", *TARGETS))
     parser.add_argument("version", nargs="?")
     args = parser.parse_args()
     if args.mode == "matrix":

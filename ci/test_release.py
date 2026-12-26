@@ -33,6 +33,17 @@ class Gates(unittest.TestCase):
         with self.assertRaises(ValueError):
             release.matrix("unknown")
 
+    def test_standalone_checks_keep_all_suites_and_isolate_release_runners(self):
+        checks = {job["suite"]: job["os"] for job in release.matrix("check")["include"]}
+        verify = {job["suite"]: job["os"] for job in release.matrix("verify")["include"]}
+        self.assertEqual(checks, {**verify, "swift": "macos-26", "maven": "macos-26"})
+        for target in ("verify", "github", "all", "maven", "r2"):
+            for job in release.matrix(target)["include"]:
+                if job["suite"] in ("swift", "maven"):
+                    self.assertEqual(job["os"], "xcode-27")
+        with self.assertRaises(ValueError):
+            release.check_context("check", VERSION)
+
     def test_branch_cannot_publish_or_use_a_different_version(self):
         for target in release.REGISTRIES + ("all",):
             with self.assertRaises(ValueError):
