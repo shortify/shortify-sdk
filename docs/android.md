@@ -26,7 +26,7 @@ Android's web association filter declares both schemes. The SDK accepts only HTT
 
 ## Kotlin activity
 
-Use the [local Gradle repository](../kotlin/README.md#install). The snippet assumes an AndroidX activity with `lifecycleScope` and an activity-owned client. Create the UI before calling `receive`. An app-scoped client should be closed by its longer-lived owner.
+Add the [Shortify repository and Android dependency](maven.md#gradle). The snippet assumes an AndroidX activity with `lifecycleScope` and an activity-owned client. Create the UI before calling `receive`. An app-scoped client should be closed by its longer-lived owner.
 
 ```kotlin
 private val links by lazy { DeepLinks(getString(R.string.app_key)) }

@@ -33,7 +33,9 @@ jobs:
         run: |
           sh check.sh contract
           python3 ci/test_release.py
+          python3 ci/test_r2.py
           bash -n ci/build.sh
+          bash -n ci/maven_consumer.sh
           bash -n ci/swift_consumer.sh
           git diff --exit-code
       - id: suites
@@ -109,7 +111,7 @@ jobs:
   signing:
     name: Rehearse Maven signing offline
     needs: test
-    if: contains(fromJSON('["verify","github","all","maven"]'), inputs.target || 'verify')
+    if: contains(fromJSON('["verify","github","all","maven","r2"]'), inputs.target || 'verify')
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     steps:

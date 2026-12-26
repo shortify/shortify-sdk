@@ -4,6 +4,8 @@ Create a short URL on your server, resolve it in a browser or open a product dir
 
 **Start here** · Choose a package below, then choose a key. Use the [release list](https://github.com/shortify/shortify-sdk/releases) to confirm availability. Until your package appears on its registry, [build from source](docs/testing.md). A commit on `main` does not publish any packages.
 
+**[Install Kotlin Multiplatform, Android or Java](docs/maven.md)** · Add `https://maven.shortify.com` once to your dependency repositories. Use `com.shortify:shortify:0.1.0` for KMP, Android and Kotlin/JVM or `com.shortify:shortify-java:0.1.0` for a Java backend.
+
 ## Choose your integration
 
 | Runtime | Start here | What you can do |

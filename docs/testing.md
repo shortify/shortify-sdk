@@ -25,7 +25,7 @@ sh check.sh contract
 
 ## Gradle
 
-Use JDK 21 and the included Gradle wrapper. Set `ANDROID_HOME` for the multiplatform build and install Android SDK packages `platforms;android-37.0` and `build-tools;37.0.0`. On Apple silicon with Xcode the multiplatform task also builds iOS device and simulator artifacts. The Android sample uses this local repository.
+Use JDK 21 and the included Gradle wrapper. Set `ANDROID_HOME` for the multiplatform build and install Android SDK packages `platforms;android-37.0` and `build-tools;37.0.0`. On Apple silicon with Xcode the multiplatform task also builds iOS device and simulator artifacts. The Android sample uses the [public repository](maven.md) by default. Pass `-PshortifyLocal` to test your local SDK, as `sh check.sh kotlin android-build` does.
 
 ```sh
 ./kotlin/gradlew -p java publishAllPublicationsToLocalBuildRepository

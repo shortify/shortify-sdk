@@ -11,12 +11,14 @@ from version import ROOT, VERSION, validate
 
 REPOSITORY = "shortify/shortify-sdk"
 REGISTRIES = ("npm", "pypi", "maven", "nuget", "rubygems", "crates-io", "pub-dev")
-TARGETS = ("verify", "github", "all", *REGISTRIES)
+TARGETS = ("verify", "github", "all", "r2", *REGISTRIES)
 
 
 def matrix(target):
     if target not in TARGETS:
         raise ValueError("Unknown release target")
+    if target == "r2":
+        target = "maven"
     suites = (target,) if target in REGISTRIES else ("swift", "go-php", *REGISTRIES)
     return {"include": [
         {"suite": suite, "os": "xcode-27" if suite in ("maven", "swift") else "ubuntu-24.04"}
@@ -36,7 +38,10 @@ def check_context(target, version):
         raise ValueError("Only an explicit dispatch on the SDK repository can release")
     ref = os.environ["GITHUB_REF"]
     expected = "refs/heads/main" if target in ("verify", "github") else f"refs/tags/v{version}"
-    if ref != expected:
+    # A separate non-semver tooling tag can deliver a release whose original
+    # workflow predates this registry. Never retag an existing SDK version.
+    backfill = target == "r2" and ref == f"refs/tags/v-maven.{version}"
+    if ref != expected and not backfill:
         raise ValueError(f"Select {expected} for {target}")
     sha = os.environ["GITHUB_SHA"]
     if run("git", "rev-parse", "HEAD") != sha:
@@ -45,9 +50,20 @@ def check_context(target, version):
         if run("gh", "api", f"repos/{REPOSITORY}/commits/main", "--jq", ".sha") != sha:
             raise ValueError("The main branch advanced. Review it and start a fresh run.")
     else:
+        source = sha
+        if backfill:
+            source = run("git", "rev-parse", f"refs/tags/v{version}^{{commit}}")
+            if run("git", "rev-parse", ref + "^{commit}") != sha:
+                raise ValueError("Unexpected Maven tooling tag")
+            run("git", "merge-base", "--is-ancestor", source, sha)
+            changed = run("git", "diff", "--name-only", source, sha, "--",
+                          "kotlin", "java", "ci/pom.gradle.kts", "VERSION",
+                          ":(exclude)kotlin/README.md", ":(exclude)java/README.md")
+            if changed:
+                raise ValueError("Maven build inputs differ from the release")
         for tag in (f"v{version}", f"go/v{version}"):
-            if run("git", "rev-parse", f"refs/tags/{tag}^{{commit}}") != sha:
-                raise ValueError(f"Tag {tag} does not resolve to {sha}")
+            if run("git", "rev-parse", f"refs/tags/{tag}^{{commit}}") != source:
+                raise ValueError(f"Tag {tag} does not resolve to {source}")
         info = json.loads(run("gh", "api", f"repos/{REPOSITORY}/releases/tags/v{version}"))
         if info["draft"] or info["prerelease"] or info["tag_name"] != f"v{version}":
             raise ValueError("Complete the GitHub release before publishing packages")

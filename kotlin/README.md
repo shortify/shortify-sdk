@@ -4,7 +4,17 @@ One Gradle dependency selects the Android, iOS or JVM variant. Use suspending fu
 
 ## Install
 
-Configure `mavenCentral()` and `google()` in Gradle. In a Kotlin Multiplatform module, add
+Add the [Shortify repository](../docs/maven.md#gradle) in `settings.gradle.kts` alongside `mavenCentral()` and `google()`.
+
+```kotlin
+// Inside dependencyResolutionManagement.repositories
+exclusiveContent {
+    forRepository { maven { url = uri("https://maven.shortify.com") } }
+    filter { includeGroup("com.shortify") }
+}
+```
+
+In a Kotlin Multiplatform module, add
 
 ```kotlin
 kotlin {

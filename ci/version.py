@@ -65,7 +65,7 @@ def sync(next_version=None):
     if not separator or header.count(marker) != 2:
         raise ValueError("Check both project versions in javascript/package-lock.json")
     pending[lock] = header.replace(marker, f'"version": "{target}"') + separator + deps
-    for filename in ["README.md", "java/README.md"]:
+    for filename in ["README.md", "java/README.md", "docs/maven.md"]:
         path = ROOT / filename
         pending[path] = pending.get(path, path.read_text()).replace(VERSION, target)
     for filename in ["CHANGELOG.md", "dart/CHANGELOG.md"]:

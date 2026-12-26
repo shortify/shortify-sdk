@@ -36,7 +36,7 @@ for sdk do
                     publishJvmPublicationToLocalBuildRepository publishAndroidPublicationToLocalBuildRepository
              fi)
             ;;
-        android-build) (cd examples/android && ../../kotlin/gradlew assembleDebug assembleDebugAndroidTest) ;;
+        android-build) (cd examples/android && ../../kotlin/gradlew -PshortifyLocal assembleDebug assembleDebugAndroidTest) ;;
         android) node contract/run.mjs mobile sh examples/android/check-device.sh ;;
         ios)
             : "${IOS_SIMULATOR:?Set IOS_SIMULATOR to a booted arm64 simulator UDID}"
