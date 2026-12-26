@@ -58,6 +58,11 @@ case "$1" in
     ;;
   swift)
     sh check.sh swift
+    bash ci/swift_consumer.sh
+    python3 ci/swift_package.py
+    project=$(mktemp -d)
+    unzip -q "dist/swift/Shortify-$version.zip" -d "$project"
+    swift build --package-path "$project/Shortify"
     xcodebuild -project examples/ios/ShortifyExample.xcodeproj -scheme ShortifyExample \
       -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios-sdk" \
       CODE_SIGNING_ALLOWED=NO build

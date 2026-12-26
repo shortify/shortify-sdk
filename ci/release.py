@@ -1,6 +1,7 @@
 """Release checks run before any job that can create tags or contact a registry."""
 
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -18,7 +19,7 @@ def matrix(target):
         raise ValueError("Unknown release target")
     suites = (target,) if target in REGISTRIES else ("swift", "go-php", *REGISTRIES)
     return {"include": [
-        {"suite": suite, "os": "macos-26" if suite in ("maven", "swift") else "ubuntu-24.04"}
+        {"suite": suite, "os": "xcode-27" if suite in ("maven", "swift") else "ubuntu-24.04"}
         for suite in suites
     ]}
 
@@ -53,6 +54,14 @@ def check_context(target, version):
     return sha
 
 
+def swift_asset(version):
+    archive = ROOT / "dist" / "swift" / f"Shortify-{version}.zip"
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    if archive.with_suffix(".zip.sha256").read_text().strip() != f"{digest}  {archive.name}":
+        raise ValueError("Swift archive checksum mismatch")
+    return archive
+
+
 def create_release(version):
     # Check again after approval. Never force an existing tag or edit a release.
     sha = check_context("github", version)
@@ -67,6 +76,7 @@ def create_release(version):
             raise ValueError(f"{ref} already points at a different object")
         if not prior:
             missing.append(f"{sha}:{ref}")
+    swift = swift_asset(version)
     if missing:
         subprocess.run([
             "git", "-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential",
@@ -75,7 +85,8 @@ def create_release(version):
     changes = (ROOT / "CHANGELOG.md").read_text().split(f"## {version}\n", 1)[1].split("\n## ", 1)[0].strip()
     changes = changes.replace("](docs/", f"](https://github.com/{REPOSITORY}/blob/{tag}/docs/")
     notes = changes + "\n\nThis release tags the SDK source. Registry packages are published separately.\n"
-    subprocess.run(["gh", "release", "create", tag, "--repo", REPOSITORY, "--verify-tag",
+    subprocess.run(["gh", "release", "create", tag, str(swift), str(swift) + ".sha256",
+                    "--repo", REPOSITORY, "--verify-tag",
                     "--title", f"Shortify SDKs {version}", "--notes-file", "-"],
                    input=notes, text=True, check=True, cwd=ROOT)
     with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:

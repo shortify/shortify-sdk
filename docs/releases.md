@@ -6,7 +6,7 @@ The [checks workflow](../.github/workflows/checks.yml) tests pull requests and c
 
 1. Run `python3 ci/version.py --bump 0.1.1` for a new version. Replace the release notes placeholders in both changelogs. Review the diff, run `sh check.sh contract`, then merge the candidate into `main`. The initial version is already prepared.
 2. Start **Release SDKs** on `main` with the exact number from `VERSION` and target `verify`. Review the checks and artifacts. Confirm registry ownership, API compatibility, notices and signed mobile link behavior before publication.
-3. Start it again on `main` with target `github`. Review the commit in the `release` environment. Approval creates `vX.Y.Z` for SwiftPM and Composer and `go/vX.Y.Z` for the Go submodule at the same commit. It also creates the GitHub release. This is a public source release.
+3. Start it again on `main` with target `github`. Review the commit in the `release` environment. Approval creates `vX.Y.Z` for SwiftPM and Composer and `go/vX.Y.Z` for the Go submodule at the same commit. It also creates the GitHub release with a standalone Swift package and checksum. This is a public source release.
 4. Select the new **tag** `vX.Y.Z` when starting the workflow for a specific registry. The CLI examples below also work when the web interface only lists branches. Each selected registry requires environment approval. Use `all` only when all seven registries are ready and none has this version.
 5. Approve npm staging with 2FA and review the validated Maven deployment in [Central](https://central.sonatype.com/publishing/deployments). Verify fresh installs without credentials or local path overrides. Announce the packages that are available.
 

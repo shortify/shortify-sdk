@@ -6,6 +6,8 @@ Use this Swift 5.9+ package for an iOS 15+ app. It uses Foundation and async/awa
 
 In Xcode, choose **File → Add Package Dependencies**, enter `https://github.com/shortify/shortify-sdk.git` and select the `Shortify` product. From a local checkout, choose **Add Local** and select the repository root.
 
+For an offline build, download the Swift source ZIP and its checksum from the [release page](https://github.com/shortify/shortify-sdk/releases). Extract it and select the folder containing `Package.swift` using **Add Local**.
+
 In Package.swift, add the dependency to the package and then link the product to the target.
 
 ```swift

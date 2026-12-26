@@ -70,9 +70,20 @@ class Gates(unittest.TestCase):
             else:
                 self.assertEqual(release.check_context("all", VERSION), self.sha)
 
+    def test_reject_mismatched_swift_download(self):
+        with TemporaryDirectory() as temp, patch("release.ROOT", Path(temp)):
+            folder = Path(temp) / "dist" / "swift"
+            folder.mkdir(parents=True)
+            path = folder / f"Shortify-{VERSION}.zip"
+            path.write_bytes(b"corrupt")
+            path.with_suffix(".zip.sha256").write_text("wrong")
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                release.swift_asset(VERSION)
+
+    @patch("release.swift_asset", return_value=Path("Shortify.zip"))
     @patch("release.subprocess.run")
     @patch("release.run")
-    def test_both_tags_are_pushed_atomically_and_never_forced(self, run, command):
+    def test_both_tags_are_pushed_atomically_and_never_forced(self, run, command, asset):
         run.side_effect = [self.sha, self.sha, f"{'b' * 40} refs/tags/{self.tag}"]
         with self.assertRaisesRegex(ValueError, "already points"):
             release.create_release(VERSION)
@@ -90,6 +101,10 @@ class Gates(unittest.TestCase):
 
 
 class Central(unittest.TestCase):
+    def setUp(self):
+        # Simulated portal states must not look like real deployment logs.
+        self.enterContext(patch("builtins.print"))
+
     @patch("central.request")
     def test_manual_staging_only(self, request):
         identifier = "42345678-1234-4123-a987-123456789abc"

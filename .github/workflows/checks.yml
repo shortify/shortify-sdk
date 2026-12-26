@@ -34,6 +34,7 @@ jobs:
           sh check.sh contract
           python3 ci/test_release.py
           bash -n ci/build.sh
+          bash -n ci/swift_consumer.sh
           git diff --exit-code
       - id: suites
         env:
@@ -96,7 +97,7 @@ jobs:
           SUITE: ${{ matrix.suite }}
         run: bash ci/build.sh "$SUITE"
       - name: Keep the tested artifacts for this run
-        if: contains(fromJSON('["npm","pypi","maven","nuget","rubygems","crates-io"]'), matrix.suite)
+        if: contains(fromJSON('["npm","pypi","maven","nuget","rubygems","crates-io","swift"]'), matrix.suite)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sdk-${{ matrix.suite }}
