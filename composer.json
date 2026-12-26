@@ -1,0 +1,42 @@
+{
+    "name": "shortify/sdk",
+    "description": "Shortify v1 SDK for PHP servers",
+    "type": "library",
+    "license": "Apache-2.0",
+    "require": {
+        "php": "^8.2",
+        "ext-curl": "*",
+        "ext-json": "*"
+    },
+    "autoload": {
+        "files": [
+            "php/src/Shortify.php"
+        ]
+    },
+    "homepage": "https://shortify.com",
+    "support": {
+        "issues": "https://github.com/shortify/shortify-sdk/issues",
+        "source": "https://github.com/shortify/shortify-sdk"
+    },
+    "archive": {
+        "exclude": [
+            "/.github",
+            "/ci",
+            "/contract",
+            "/dart",
+            "/docs",
+            "/dotnet",
+            "/examples",
+            "/go",
+            "/java",
+            "/javascript",
+            "/kotlin",
+            "/python",
+            "/ruby",
+            "/rust",
+            "/swift",
+            "/Package.swift",
+            "/openapi.json"
+        ]
+    }
+}

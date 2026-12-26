@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "shortify-sdk"
+version = "0.1.0"
+description = "Shortify v1 Python server SDK"
+requires-python = ">=3.11"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{name = "Shortify"}]
+dependencies = []
+
+[project.urls]
+Homepage = "https://shortify.com"
+Documentation = "https://github.com/shortify/shortify-sdk/tree/main/python"
+Repository = "https://github.com/shortify/shortify-sdk"
+Issues = "https://github.com/shortify/shortify-sdk/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["shortify_sdk*"]
+
+[tool.setuptools.package-data]
+shortify_sdk = ["py.typed"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.mypy]
+strict = true

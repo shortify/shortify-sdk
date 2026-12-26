@@ -1,0 +1,122 @@
+name: Check SDKs
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      target:
+        type: string
+        default: verify
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Contract, release gates and documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      matrix: ${{ steps.suites.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify public API and packaging
+        run: |
+          sh check.sh contract
+          python3 ci/test_release.py
+          bash -n ci/build.sh
+          git diff --exit-code
+      - id: suites
+        env:
+          TARGET: ${{ inputs.target || 'verify' }}
+        run: echo "matrix=$(python3 ci/release.py matrix "$TARGET")" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: ${{ matrix.suite }}
+    needs: plan
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: matrix.suite == 'pypi'
+        with:
+          python-version: '3.13'
+      - name: Install Python packaging tools
+        if: matrix.suite == 'pypi'
+        run: python -m pip install build twine
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: matrix.suite == 'go-php'
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        if: matrix.suite == 'nuget'
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+      - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
+        if: matrix.suite == 'rubygems'
+        with:
+          ruby-version: '3.3'
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        if: matrix.suite == 'pub-dev'
+        with:
+          cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: matrix.suite == 'maven'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        if: matrix.suite == 'maven'
+        with:
+          packages: 'platform-tools platforms;android-37 build-tools;37.0.0'
+      - name: Test the SDK and build release files
+        env:
+          SUITE: ${{ matrix.suite }}
+        run: bash ci/build.sh "$SUITE"
+      - name: Keep the tested artifacts for this run
+        if: contains(fromJSON('["npm","pypi","maven","nuget","rubygems","crates-io"]'), matrix.suite)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-${{ matrix.suite }}
+          path: dist/${{ matrix.suite }}/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  signing:
+    name: Rehearse Maven signing offline
+    needs: test
+    if: contains(fromJSON('["verify","github","all","maven"]'), inputs.target || 'verify')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-maven
+          path: dist/maven
+      - run: python3 ci/test_signing.py

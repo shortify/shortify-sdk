@@ -1,0 +1,251 @@
+name: Release SDKs
+run-name: Shortify ${{ inputs.version }} · ${{ inputs.target }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable SDK version matching VERSION, without a leading v
+        type: string
+        required: true
+      target:
+        description: Use main for verify or github. Use the vX.Y.Z tag for registry jobs.
+        type: choice
+        default: verify
+        options:
+          - verify
+          - github
+          - all
+          - maven
+          - npm
+          - pypi
+          - nuget
+          - rubygems
+          - crates-io
+          - pub-dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shortify-release-${{ inputs.target }}-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate version, repository, ref and source release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET: ${{ inputs.target }}
+          VERSION: ${{ inputs.version }}
+        run: python3 ci/release.py check "$TARGET" "$VERSION"
+
+  checks:
+    needs: gate
+    uses: ./.github/workflows/checks.yml
+    with:
+      target: ${{ inputs.target }}
+
+  github:
+    name: Tag SwiftPM, Go and Packagist source
+    needs: checks
+    if: inputs.target == 'github'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Publish the source tags and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: python3 ci/release.py create github "$VERSION"
+
+  maven:
+    name: Sign and stage in Sonatype Central
+    needs: checks
+    if: inputs.target == 'maven' || inputs.target == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency: central-${{ inputs.version }}
+    environment: maven
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-maven
+          path: dist/maven
+      - name: Upload all six signed modules for manual review
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          MAVEN_CENTRAL_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          MAVEN_SIGNING_KEY: ${{ secrets.MAVEN_SIGNING_KEY }}
+          MAVEN_SIGNING_PASSWORD: ${{ secrets.MAVEN_SIGNING_PASSWORD }}
+        run: python3 ci/central.py submit
+
+  npm:
+    name: Stage for npm approval
+    needs: checks
+    if: inputs.target == 'npm' || inputs.target == 'all'
+    environment: npm
+    concurrency: npm-${{ inputs.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-npm
+          path: dist
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Stage the tested public package
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
+        run: |
+          if [[ -n "$NODE_AUTH_TOKEN" ]]; then
+            export NPM_CONFIG_USERCONFIG="$RUNNER_TEMP/shortify.npmrc"
+            printf '%s\n' '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}' > "$NPM_CONFIG_USERCONFIG"
+          fi
+          npm stage publish ./dist/*.tgz --access public --ignore-scripts
+          echo 'Approve the staged version with npm 2FA.' >> "$GITHUB_STEP_SUMMARY"
+
+  pypi:
+    name: Publish Python distributions
+    needs: checks
+    if: inputs.target == 'pypi' || inputs.target == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency: pypi-${{ inputs.version }}
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-pypi
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+
+  nuget:
+    name: Publish .NET package
+    needs: checks
+    if: inputs.target == 'nuget' || inputs.target == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: nuget
+    concurrency: nuget-${{ inputs.version }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-nuget
+          path: dist
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Push the tested package
+        env:
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: dotnet nuget push dist/*.nupkg --source https://api.nuget.org/v3/index.json --api-key "$NUGET_API_KEY"
+
+  rubygems:
+    name: Publish Ruby gem
+    needs: checks
+    if: inputs.target == 'rubygems' || inputs.target == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: rubygems
+    concurrency: rubygems-${{ inputs.version }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sdk-rubygems
+          path: dist
+      - uses: ruby/setup-ruby@c04864c8440636611d91260c6d4f607989d5d39e # v1.351.0
+        with:
+          ruby-version: '3.3'
+      - uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+        with:
+          trusted-publisher: true
+          owner: ${{ vars.RUBYGEMS_OWNER }}
+      - run: gem push --host https://rubygems.org dist/*.gem
+
+  crates-io:
+    name: Publish Rust crate
+    needs: checks
+    if: inputs.target == 'crates-io' || inputs.target == 'all'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    environment: crates-io
+    concurrency: crates-${{ inputs.version }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: auth
+        env:
+          BOOTSTRAP_TOKEN: ${{ secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
+        run: |
+          if [[ -n "$BOOTSTRAP_TOKEN" ]]; then echo 'bootstrap=true' >> "$GITHUB_OUTPUT"; fi
+      - id: trusted
+        if: steps.auth.outputs.bootstrap != 'true'
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish from the verified tag and lockfile
+        working-directory: rust
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.trusted.outputs.token || secrets.CRATES_IO_BOOTSTRAP_TOKEN }}
+        run: cargo publish --locked --no-verify
+
+  pub-dev:
+    name: Publish Flutter package
+    needs: checks
+    if: inputs.target == 'pub-dev' || inputs.target == 'all'
+    environment: pub-dev
+    concurrency: pub-dev-${{ inputs.version }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          cache: false
+      - name: Publish the checked Dart package from its version tag
+        working-directory: dart
+        run: dart pub publish --force

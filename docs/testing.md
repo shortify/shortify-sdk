@@ -1,0 +1,65 @@
+# Build and test from source
+
+Clone the repository and run the commands from its root. Select only the languages you need. The shared fixture uses Node 24+ and a temporary loopback port. It checks the [OpenAPI contract](../openapi.json), all operations for the selected client, key scope, redirects and error handling. No Shortify credentials are required for tests.
+
+```sh
+git clone https://github.com/shortify/shortify-sdk.git
+cd shortify-sdk
+sh check.sh contract
+```
+
+## Choose a package
+
+| Package | Build or install from this checkout | Contract tests |
+| --- | --- | --- |
+| JavaScript and TypeScript | `cd javascript && npm ci && npm pack`, then install the resulting tarball in the consumer | `sh check.sh javascript` after `npm ci` in `javascript` |
+| Python 3.11+ | `python -m pip install ./python` inside a virtual environment | `sh check.sh python` |
+| Android, Kotlin Multiplatform and Java | See [Gradle](#gradle) | `sh check.sh java kotlin android-build` |
+| Swift 5.9+ | In Xcode add the repository root as a local Swift Package and select `Shortify` | `sh check.sh swift` on macOS |
+| Flutter | Use a path dependency to the `dart` folder in pubspec.yaml | `sh check.sh dart` |
+| Go 1.22+ | In the consuming module, use `go mod edit -replace github.com/shortify/shortify-sdk/go=/absolute/path/to/shortify-sdk/go` and `go get github.com/shortify/shortify-sdk/go` | `sh check.sh go` with cgo enabled |
+| Rust | Use `shortify = { path = "/absolute/path/to/shortify-sdk/rust" }` in Cargo.toml | `sh check.sh rust` with Clippy and rustfmt |
+| .NET 8+ | Reference `dotnet/Shortify/Shortify.csproj` | `sh check.sh dotnet` with the .NET 10 SDK |
+| PHP 8.2+ | Run `composer install` in the root and load `vendor/autoload.php` | `sh check.sh php` with cURL and JSON |
+| Ruby | `ruby -Iruby/lib -rshortify -e 'puts Shortify::Client'` | `sh check.sh ruby` with Minitest |
+
+## Gradle
+
+Use JDK 21 and the included Gradle wrapper. Set `ANDROID_HOME` for the multiplatform build and install Android SDK platform 37 with build tools 37.0.0. On Apple silicon with Xcode the multiplatform task also builds iOS device and simulator artifacts. The Android sample uses this local repository.
+
+```sh
+./kotlin/gradlew -p java publishAllPublicationsToLocalBuildRepository
+./kotlin/gradlew -p kotlin publishAllPublicationsToLocalBuildRepository
+```
+
+In the consuming project's `settings.gradle.kts`, add only the local repository you need. Preserve Gradle module metadata so targets and transitive dependencies resolve correctly.
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        maven { url = uri("/absolute/path/to/shortify-sdk/kotlin/build/repository") }
+        maven { url = uri("/absolute/path/to/shortify-sdk/java/build/repository") }
+        google()
+        mavenCentral()
+    }
+}
+```
+
+Use the coordinates shown in [Kotlin](../kotlin/README.md) or [Java](../java/README.md). On a non-Apple host, `sh check.sh kotlin` builds the Android and JVM subset.
+
+## Mobile checks
+
+Try the [Android](../examples/android/README.md) and [iOS](../examples/ios/README.md) samples without credentials. Replace the example host, app identifiers and public client key only for your own integration. Check cold starts, resumed apps and fallback screens. Verify domain association on signed physical builds before launch.
+
+```sh
+# Install the sample and instrumentation tests on a dedicated Android emulator
+sh check.sh kotlin android-build
+ANDROID_SERIAL=emulator-5554 sh check.sh android
+
+# Run native tests on a booted arm64 iPhone simulator
+IOS_SIMULATOR=YOUR_SIMULATOR_UDID sh check.sh ios
+```
+
+## Reproduce CI
+
+See [the checks workflow](../.github/workflows/checks.yml) for the runtime versions and [the packaging script](../ci/build.sh) for exact commands. For example, run `bash ci/build.sh npm` or, with `build` and `twine` installed, `bash ci/build.sh pypi`. Use a clean checkout. Output archives are placed under `dist` by registry. No check needs a publishing token.

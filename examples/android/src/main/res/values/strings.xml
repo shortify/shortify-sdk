@@ -1,0 +1,15 @@
+<resources>
+    <string name="link_host" translatable="false">go.example.com</string>
+    <string name="app_key" translatable="false">pk_app_live_replace_me</string>
+    <string name="app_name">Shortify</string>
+    <string name="offline">Offline example</string>
+    <string name="live">App Links</string>
+    <string name="headline">Open a product</string>
+    <string name="explanation">Preview how your app uses a product code from a link. This example stays on your device.</string>
+    <string name="instructions">Open a verified link or try the tea link below.</string>
+    <string name="preview">Preview product</string>
+    <string name="resolve">Resolve link</string>
+    <string name="loading">Resolving link…</string>
+    <string name="unavailable">This link is unavailable.</string>
+    <string name="product">Green tea\nProduct code · tea</string>
+</resources>
