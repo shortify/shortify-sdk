@@ -10,7 +10,9 @@ sh check.sh contract
 
 ## GitHub Actions
 
-**Check SDKs** runs Swift on `macos-26-intel` and the multiplatform Maven suite on `macos-26`. [Kotlin/Native 2.5 requires Apple silicon](https://kotlinlang.org/docs/native-target-support.html#host-requirements) for Apple builds. The simulator exercises the mobile API independently of the JVM tests. **Release SDKs** uses `xcode-27` for both its `verify` rehearsal and actual releases. If GitHub cannot assign a runner, check the job annotations before changing code. You can run the same suites on the other pool by choosing **Check SDKs** or **Release SDKs → verify** on `main`. Neither path publishes packages.
+**Check SDKs** runs Swift on `macos-26-intel` and the multiplatform Maven suite on `macos-26`. [Kotlin/Native 2.5 requires Apple silicon](https://kotlinlang.org/docs/native-target-support.html) for Apple builds. The simulator exercises the mobile API independently of the JVM tests. **Release SDKs** uses `xcode-27` for both its `verify` rehearsal and actual releases.
+
+If GitHub reports that it could not assign a hosted Mac, [Retry unassigned SDK checks](../.github/workflows/retry-checks.yml) can retry the affected jobs twice on the current push to `main`. Tests that start and fail, manual cancellations, pull requests and release runs are excluded. The retry workflow has permission to rerun checks and read annotations. It never checks out code or reads build artifacts. You can run the same suites on the other pool by choosing **Check SDKs** or **Release SDKs → verify** on `main`. Neither path publishes packages.
 
 ## Choose a package
 
