@@ -30,17 +30,12 @@ for sdk do
              if [ "$(uname -s)" = Darwin ]; then
                 # simctl passes only SIMCTL_CHILD_* variables to the test process.
                 # Check Darwin traffic separately so JVM requests cannot mask a missing fixture.
-                if [ "$(uname -m)" = x86_64 ]; then
-                    set -- -PshortifyIntelTest iosX64Test
-                else
-                    set -- iosSimulatorArm64Test
-                fi
                 node ../contract/run.mjs mobile sh -c '
                     export SIMCTL_CHILD_SHORTIFY_MOCK_URL="$SHORTIFY_MOCK_URL"
-                    exec ./gradlew "$@" --rerun
-                ' sh "$@"
+                    exec ./gradlew iosSimulatorArm64Test --rerun
+                '
                 node ../contract/run.mjs all ./gradlew jvmTest assembleAndroidMain testAndroidHostTest \
-                    linkDebugTestIosSimulatorArm64 publishAllPublicationsToLocalBuildRepository
+                    publishAllPublicationsToLocalBuildRepository
              else
                 node ../contract/run.mjs all ./gradlew jvmTest assembleAndroidMain testAndroidHostTest \
                     publishKotlinMultiplatformPublicationToLocalBuildRepository \

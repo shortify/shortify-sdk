@@ -36,7 +36,7 @@ class Gates(unittest.TestCase):
     def test_standalone_checks_keep_all_suites_and_isolate_release_runners(self):
         checks = {job["suite"]: job["os"] for job in release.matrix("check")["include"]}
         verify = {job["suite"]: job["os"] for job in release.matrix("verify")["include"]}
-        self.assertEqual(checks, {**verify, "swift": "macos-26-intel", "maven": "macos-26-intel"})
+        self.assertEqual(checks, {**verify, "swift": "macos-26-intel", "maven": "macos-26"})
         for target in ("verify", "github", "all", "maven", "r2"):
             for job in release.matrix(target)["include"]:
                 if job["suite"] in ("swift", "maven"):

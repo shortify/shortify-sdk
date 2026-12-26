@@ -15,16 +15,18 @@ TARGETS = ("verify", "github", "all", "r2", *REGISTRIES)
 
 
 def matrix(target):
-    # Standalone CI uses the Intel pool. Keep release rehearsals and
-    # publishing on the same pinned Xcode toolchain.
     if target != "check" and target not in TARGETS:
         raise ValueError("Unknown release target")
     if target == "r2":
         target = "maven"
-    apple_runner = "macos-26-intel" if target == "check" else "xcode-27"
+    # Swift can use the Intel pool. Kotlin/Native 2.5 requires an ARM64 Mac.
+    # Rehearse and publish using the same pinned release toolchain.
+    runners = {"swift": "xcode-27", "maven": "xcode-27"}
+    if target == "check":
+        runners = {"swift": "macos-26-intel", "maven": "macos-26"}
     suites = (target,) if target in REGISTRIES else ("swift", "go-php", *REGISTRIES)
     return {"include": [
-        {"suite": suite, "os": apple_runner if suite in ("maven", "swift") else "ubuntu-24.04"}
+        {"suite": suite, "os": runners.get(suite, "ubuntu-24.04")}
         for suite in suites
     ]}
 
