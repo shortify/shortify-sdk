@@ -27,12 +27,21 @@ cat > pom.xml <<EOF
 EOF
 mvn -B -ntp -s settings.xml -gs settings.xml -Dmaven.repo.local="$project/repo" \
   org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile=classpath
-grep -Fq "shortify-java-$version.jar>shortify=" \
-  "repo/com/shortify/shortify-java/$version/_remote.repositories"
+# Maven's local repository tracking files vary between resolver versions.
+# Compare the actual runtime dependency with the public release.
+curl --fail --silent --show-error --retry 3 -o published.jar \
+  "https://maven.shortify.com/com/shortify/shortify-java/$version/shortify-java-$version.jar"
 cat > Consumer.java <<'EOF'
 import com.shortify.sdk.Shortify;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
 class Consumer {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
+        var loaded = Path.of(Shortify.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        if (Files.mismatch(loaded, Path.of("published.jar")) != -1) {
+            throw new AssertionError("Loaded SDK differs from maven.shortify.com");
+        }
         var client = new Shortify("sk_live_example");
         if (client.links == null) throw new AssertionError();
         System.out.println("Loaded the published Shortify Java client");
