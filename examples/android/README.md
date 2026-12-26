@@ -1,6 +1,6 @@
 # Android example
 
-This is an independent Android app that consumes the local Maven publication. Open it in Android Studio after creating the SDK repository. You need JDK 21, Android SDK 37, `ANDROID_HOME` and an API 24+ emulator. From the Shortify repository root run the following.
+This is an independent Android app that consumes the local Maven publication. Open it in Android Studio after creating the SDK repository. You need JDK 21, Android SDK 37 (`platforms;android-37.0`, `build-tools;37.0.0`), `ANDROID_HOME` and an API 24+ emulator. From the Shortify repository root run the following.
 
 ```sh
 sh check.sh kotlin android-build
