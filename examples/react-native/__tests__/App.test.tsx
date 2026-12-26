@@ -95,3 +95,67 @@ test('skips analytics on preview or invalid payload', async () => {
   await visit(url, jest.fn());
   expect(mockClient.click).not.toHaveBeenCalled();
 });
+
+describe('Google Play installs', () => {
+  const read = jest.fn();
+  beforeEach(() => {
+    jest.resetModules();
+    jest.doMock('react-native', () => ({
+      Platform: { OS: 'android' },
+      NativeModules: { ShortifyPlay: { attributionId: read } },
+    }));
+    jest.doMock('../config.json', () => ({
+      host,
+      testAnalytics: true,
+      iosClick: '',
+      androidClick: '',
+    }));
+  });
+  test('redeems only the Play attribution ID and associates the view once', async () => {
+    read.mockResolvedValue('ref');
+    mockClient.firstOpen.mockResolvedValue({
+      data: { openId: 'open', matched: true, deferredDeepLink: link },
+    });
+    const play = require('../links') as typeof import('../links');
+    const show = jest.fn();
+    await play.restore(show);
+    await play.restore(show);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(mockClient.firstOpen).toHaveBeenCalledTimes(1);
+    expect(mockClient.firstOpen).toHaveBeenCalledWith({ attributionId: 'ref' });
+    expect(mockClient.click).not.toHaveBeenCalled();
+    expect(mockClient.track).toHaveBeenCalledWith(
+      'product_view',
+      expect.objectContaining({ attributionId: 'ref', eventId: 'open' }),
+    );
+    expect(show).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        sku: 'tea',
+        first: 'Matched',
+        event: 'Queued',
+        source: 'Google Play',
+      }),
+    );
+  });
+  test('no referrer does not consume a first open or generate a click', async () => {
+    read.mockResolvedValue(null);
+    const play = require('../links') as typeof import('../links');
+    await play.restore(jest.fn());
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(mockStorage.size).toBe(0);
+    expect(mockClient.firstOpen).not.toHaveBeenCalled();
+    expect(mockClient.track).not.toHaveBeenCalled();
+  });
+  test('does not track a mismatched product', async () => {
+    read.mockResolvedValue('ref');
+    mockClient.firstOpen.mockResolvedValue({
+      data: {
+        matched: true,
+        deferredDeepLink: { ...link, domain: 'other.test' },
+      },
+    });
+    const play = require('../links') as typeof import('../links');
+    await play.restore(jest.fn());
+    expect(mockClient.track).not.toHaveBeenCalled();
+  });
+});

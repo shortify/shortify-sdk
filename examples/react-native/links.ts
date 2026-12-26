@@ -1,5 +1,5 @@
 import 'react-native-url-polyfill/auto';
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 import { createAsyncStorage } from '@react-native-async-storage/async-storage';
 import { deepLinks, ShortifyError } from '@shortify/sdk/native';
 import {
@@ -135,16 +135,34 @@ export async function visit(
   }
 }
 
-// Optional lab handoff. In a real app get this from a trusted, consented source.
-// Never take a click ID from an arbitrary deep-link query string.
+// A local click fixture is only allowed in debug builds. Play supplies a
+// separate attribution ID, never a click ID or a URL from an incoming intent.
 export async function restore(display: (v: ViewState) => void) {
-  const clickId = platform === 'ios' ? iosClick : androidClick;
-  if (!testAnalytics || !clickId || (await storage.getItem('attempted')))
-    return;
-  const state = { ...initial, source: 'Deferred link', click: 'Pre-install' };
+  if (!testAnalytics || (await storage.getItem('attempted'))) return;
+  const clickId = __DEV__ ? (platform === 'ios' ? iosClick : androidClick) : '';
+  const fromPlay = platform === 'android' && !clickId;
+  if (!clickId && !fromPlay) return;
+  const state = {
+    ...initial,
+    source: fromPlay ? 'Google Play' : 'Deferred link',
+    click: 'Pre-install',
+  };
   display({ ...state, resolution: 'Checking…' });
+  const attributionId: string | null = fromPlay
+    ? await NativeModules.ShortifyPlay.attributionId()
+    : null;
+  if (fromPlay && !attributionId) {
+    display({
+      ...state,
+      click: 'No referrer',
+      resolution: 'Unavailable',
+      first: 'Skipped',
+    });
+    return;
+  }
+  const attribution = attributionId ? { attributionId } : { clickId };
   await storage.setItem('attempted', '1');
-  const open = (await client.firstOpen({ clickId })).data;
+  const open = (await client.firstOpen(attribution)).data;
   const link = open.deferredDeepLink;
   const sku = link?.objects?.sku;
   if (
@@ -158,5 +176,31 @@ export async function restore(display: (v: ViewState) => void) {
     display({ ...state, resolution: 'Rejected', first: 'Unmatched' });
     return;
   }
-  display({ ...state, sku, first: 'Matched', resolution: 'Resolved' });
+  const matched: ViewState = {
+    ...state,
+    sku,
+    first: 'Matched',
+    resolution: 'Resolved',
+  };
+  display(matched);
+  if (attributionId) {
+    try {
+      const receipt = await client.track('product_view', {
+        attributionId,
+        eventId: open.openId,
+        properties: { sku, framework: 'rn' },
+      });
+      display({
+        ...matched,
+        event:
+          receipt.data.accepted[0].status === 'queued' ? 'Queued' : 'Duplicate',
+      });
+    } catch {
+      display({
+        ...matched,
+        event: 'Failed',
+        warning: 'Could not record product view',
+      });
+    }
+  }
 }

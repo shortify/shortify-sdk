@@ -50,7 +50,7 @@ class _LabState extends State<Lab> {
   Future<void> checkHandoff() async {
     try {
       if (testAnalytics &&
-          (iosClick.isNotEmpty || androidClick.isNotEmpty) &&
+          (Platform.isAndroid || iosClick.isNotEmpty) &&
           await AppLinks().getInitialLinkString() == null) {
         await restore(show);
       }

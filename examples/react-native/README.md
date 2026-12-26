@@ -23,3 +23,7 @@ For iOS run `(cd ios && pod install)` and `npm run ios`. You can also open `ios/
 [App.tsx](App.tsx) queues launch and foreground URLs from Linking. The iOS scene delegate forwards both kinds to React Native. [links.ts](links.ts) installs a URL parser, creates the app-scoped client, checks metadata and saves the first-open marker in AsyncStorage. The Android request identifies this sample by its application name and runtime.
 
 For a routing check without host association, run `xcrun simctl openurl booted shortifyrn://open/tea` or `adb shell am start -a android.intent.action.VIEW -d shortifyrn://open/tea`. The app still needs a configured host and App API Key to resolve the product.
+
+## Google Play Install Referrer
+
+Follow the [internal testing setup](../mobile.md#google-play-deferred-installs) before building. After consent, enable `testAnalytics` in [config.json](config.json) and leave both click fields empty. [PlayPackage.kt](android/app/src/main/java/com/shortifynative/PlayPackage.kt) exposes the validated ID through `NativeModules.ShortifyPlay.attributionId()`. [restore](links.ts) redeems it with `client.firstOpen({ attributionId })` on an eligible Android launch without a URL. A missing referrer skips attribution.

@@ -10,7 +10,7 @@ A Flutter app using `shortify` from pub.dev. See [Link lab setup and attribution
 | App Links | [AndroidManifest.xml](android/app/src/main/AndroidManifest.xml) |
 | Universal Links | [Runner.entitlements](ios/Runner/Runner.entitlements) |
 
-Use Flutter 3.50.4 with Dart 3.14.4 or a compatible newer release. For Android install JDK 21, SDK platforms 35 and 36, and NDK 28.2.13676358. For iOS use Xcode and the Runner workspace. Run these commands from this directory after editing the configuration.
+Use Flutter 3.50.4 with Dart 3.14.4 or a compatible newer release. For Android install JDK 21, SDK platforms 35, 36 and 37.0, and NDK 28.2.13676358. For iOS use Xcode and the Runner workspace. Run these commands from this directory after editing the configuration.
 
 ```sh
 flutter pub get
@@ -23,3 +23,7 @@ flutter run -d DEVICE_ID
 [main.dart](lib/main.dart) subscribes once to the launch and foreground stream from `app_links`. Built-in Flutter deep linking is disabled so the same URL is handled once. [links.dart](lib/links.dart) uses the native Dart client, validates product metadata and saves the attempt marker with SharedPreferencesAsync.
 
 For a routing check without host association, run `xcrun simctl openurl booted shortifyflutter://open/tea` or `adb shell am start -a android.intent.action.VIEW -d shortifyflutter://open/tea`. A configured host and App API Key are still required.
+
+## Google Play Install Referrer
+
+Follow the [internal testing setup](../mobile.md#google-play-deferred-installs) before building. After consent, enable `testAnalytics` in [lib/config.dart](lib/config.dart) and leave both click fields empty. [MainActivity.kt](android/app/src/main/kotlin/com/shortify/samples/link_lab/MainActivity.kt) returns the validated ID over the `shortify/play` method channel. [restore](lib/links.dart) passes `Attribution.id(id)` to `firstOpen` on an eligible Android launch without a URL. A missing referrer skips attribution.

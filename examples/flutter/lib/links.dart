@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:shortify/shortify.dart';
 
@@ -109,22 +111,37 @@ Future<void> visit(
   }
 }
 
-// Optional lab handoff. In a real app get this from a trusted, consented source.
-// Never take a click ID from an arbitrary deep-link query string.
+// Never forward arbitrary URL parameters or the raw Play referrer.
+const playChannel = MethodChannel('shortify/play');
+
 Future<void> restore(void Function(Receipt) display) async {
-  final clickId = Platform.isIOS ? iosClick : androidClick;
-  if (!testAnalytics || clickId.isEmpty) return;
+  if (!testAnalytics) return;
   final prefs = SharedPreferencesAsync();
   if (await prefs.getBool('attempted') ?? false) return;
+  final clickId = kDebugMode ? (Platform.isIOS ? iosClick : androidClick) : '';
+  final fromPlay = Platform.isAndroid && clickId.isEmpty;
+  if (!fromPlay && clickId.isEmpty) return;
   final state = Receipt()
-    ..source = 'Deferred link'
+    ..source = fromPlay ? 'Google Play' : 'Deferred link'
     ..click = 'Pre-install'
     ..resolution = 'Checking…';
   display(state);
+  final id = fromPlay
+      ? await playChannel.invokeMethod<String>('attributionId')
+      : null;
+  if (fromPlay && (id == null || id.isEmpty)) {
+    return display(
+      state
+        ..click = 'No referrer'
+        ..resolution = 'Unavailable'
+        ..first = 'Skipped',
+    );
+  }
+  final client = DeepLinks(appKey);
   await prefs.setBool('attempted', true);
-  final open = (await DeepLinks(
-    appKey,
-  ).firstOpen(attribution: Attribution.click(clickId))).data;
+  final open = (await client.firstOpen(
+    attribution: id == null ? Attribution.click(clickId) : Attribution.id(id),
+  )).data;
   final link = open.deferredDeepLink;
   final sku = link?.objects?['sku'];
   if (!open.matched ||
@@ -146,4 +163,21 @@ Future<void> restore(void Function(Receipt) display) async {
       ..first = 'Matched'
       ..resolution = 'Resolved',
   );
+  if (id != null) {
+    try {
+      final receipt = await client.track(
+        'product_view',
+        EventContext.attribution(id),
+        eventId: open.openId,
+        properties: {'sku': sku, 'framework': 'flutter'},
+      );
+      state.event = receipt.data.first.status == 'queued'
+          ? 'Queued'
+          : 'Duplicate';
+    } catch (_) {
+      state.event = 'Failed';
+      state.warning = 'Could not record product view';
+    }
+    display(state);
+  }
 }

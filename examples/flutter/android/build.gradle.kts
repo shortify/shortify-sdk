@@ -1,5 +1,9 @@
 allprojects {
     repositories {
+        maven {
+            url = uri("https://maven.shortify.com")
+            content { includeGroup("com.shortify") }
+        }
         google()
         mavenCentral()
     }
