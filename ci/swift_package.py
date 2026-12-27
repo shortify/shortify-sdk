@@ -14,7 +14,7 @@ def package(out):
     validate(VERSION)
     out.mkdir(parents=True, exist_ok=True)
     archive = out / f"Shortify-{VERSION}.zip"
-    sources = [SWIFT / "Package.swift", SWIFT / "README.md"]
+    sources = [SWIFT / "Package.swift", SWIFT / "README.md", SWIFT / "Sources/Shortify/PrivacyInfo.xcprivacy"]
     for tree in ("Sources", "Tests"):
         files = sorted((SWIFT / tree).rglob("*.swift"))
         if not files:

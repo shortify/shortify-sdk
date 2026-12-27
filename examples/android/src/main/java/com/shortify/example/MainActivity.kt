@@ -1,6 +1,7 @@
 package com.shortify.example
 
 import android.app.Activity
+import android.app.Application
 import android.content.Intent
 import android.os.Bundle
 import android.net.Uri
@@ -8,10 +9,23 @@ import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import com.shortify.sdk.DeepLinks
+import com.shortify.sdk.ShortifyConfig
+import com.shortify.sdk.appAnalytics
 import com.shortify.sdk.ShortifyException
 import com.shortify.sdk.handleIntent
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
+
+// The test observer belongs to the process. Rotation never creates another writer.
+class SampleApplication : Application() {
+    var collecting = false
+    val opens by lazy {
+        val id = getString(R.string.analytics_app_id)
+        val key = getString(R.string.app_key)
+        if (id.isBlank() || key.endsWith("_replace_me")) null else
+            DeepLinks(key, ShortifyConfig(environment = "test")).appAnalytics(this, id)
+    }
+}
 
 class MainActivity : Activity() {
     private val scope = MainScope()
@@ -25,6 +39,32 @@ class MainActivity : Activity() {
         super.onCreate(state)
         setContentView(R.layout.main)
         message = findViewById(R.id.result)
+        val sample = application as SampleApplication
+        sample.opens?.let { analytics ->
+            val allow = findViewById<Button>(R.id.allow_opens)
+            val clear = findViewById<Button>(R.id.clear_opens)
+            allow.visibility = View.VISIBLE
+            clear.visibility = View.VISIBLE
+            fun refresh() {
+                allow.isEnabled = !sample.collecting
+                allow.setText(if (sample.collecting) R.string.opens_enabled else R.string.allow_opens)
+            }
+            refresh()
+            allow.setOnClickListener {
+                analytics.enable() // No reliable launch history in the sample.
+                sample.collecting = true
+                refresh()
+            }
+            clear.setOnClickListener {
+                sample.collecting = false
+                analytics.disableAndClear().whenComplete { ok, _ ->
+                    runOnUiThread {
+                        refresh()
+                        clear.setText(if (ok == true) R.string.clear_opens else R.string.opens_failed)
+                    }
+                }
+            }
+        }
         val url = "https://${getString(R.string.link_host)}/tea"
         findViewById<TextView>(R.id.url).text = url
         val button = findViewById<Button>(R.id.resolve)

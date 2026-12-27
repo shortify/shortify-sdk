@@ -11,7 +11,7 @@ trap 'adb -s "$ANDROID_SERIAL" reverse --remove "tcp:$port"' EXIT
 adb -s "$ANDROID_SERIAL" install -r build/outputs/apk/debug/shortify-example-debug.apk
 adb -s "$ANDROID_SERIAL" install -r build/outputs/apk/androidTest/debug/shortify-example-debug-androidTest.apk
 set --
-expected=3
+expected=4
 if [ -n "${SHORTIFY_PLAY_ID:-}" ]; then
     case "$SHORTIFY_PLAY_ID" in *[!a-f0-9-]*) exit 2;; esac
     set -- -e class 'com.shortify.example.ContractTest#mobileContract' -e shortifyPlayId "$SHORTIFY_PLAY_ID"

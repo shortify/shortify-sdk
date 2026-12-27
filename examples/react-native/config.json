@@ -2,6 +2,7 @@
   "host": "links.example.com",
   "appKey": "pk_app_live_replace_me",
   "testAnalytics": false,
+  "analyticsAppId": "",
   "iosClick": "",
   "androidClick": ""
 }

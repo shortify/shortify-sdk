@@ -34,9 +34,31 @@ Paths below are relative to `/v1`. The JavaScript names illustrate the mapping. 
 | POST | `/client/deep-links/click` | `app.click(reference, context)` |
 | POST | `/client/deep-links/events` | `app.track(name, context)` or `app.publish(events)` |
 | POST | `/client/deep-links/first-open` | `app.firstOpen(context)` |
+| POST | `/client/deep-links/app-events` | `app.recordAppEvents(batch)` · opt-in mobile analytics pilot |
 | POST | `/client/deep-links/deferred` | `app.deferred(context)` |
 
 A short-link reference is a full short URL, a `linkId` or a `domain` and `key` pair. An app client may also use its own link `key`. A client resolve returns `data.link.linkId` while a server create returns `data.id`. A link ID is distinct from its human-facing path key. Client operations do not grant management or analytics read access.
+
+## Mobile analytics pilot
+
+The [mobile controller](mobile-analytics.md) handles app opens independently of deep-link attribution. Only supported native clients using the app's own App API Key can write them. Set `x-shortify-platform` to `android` or `ios` and `x-shortify-environment` to `test` or `live`. Use `application/json` with at most 32 KiB, a random installation UUID v4, schema version 1 and 1–50 opens.
+
+```json
+{
+  "schemaVersion": 1,
+  "appId": "your_app_id",
+  "installationId": "ce7ffaed-ae72-44e6-aeb4-8cacecadd45d",
+  "events": [
+    {"type":"app_open","sequence":1,"occurredAt":"2026-12-26T11:33:00.000Z","initialRun":"unknown"}
+  ]
+}
+```
+
+Generate real occurrence times in UTC with three fractional digits. Live events may be up to seven days old. Test events must be younger than 24 hours. Both allow five minutes of future clock skew and reject opens from before the current collection period. Only sequence 1 takes `initialRun`, one of `first_launch`, `existing` or `unknown`. Increment the counter per open. Optional `appVersion` is a release label up to 32 ASCII letters, digits or `._+-` characters. Optional `osMajor` is an integer from 1 through 999.
+
+HTTP 202 returns `data.accepted` in input order with `sequence` and status `queued` or `duplicate`. Retry identical data on ambiguous responses. A 400 or 409 rejects the batch and may identify bad items by zero-based `error.details.indexes`. A 413 requires smaller batches. Stop collection on `app_analytics_disabled`. The server app report for links remains separate.
+
+On `429 rate_limited` or `503`, keep the events and honor `Retry-After` before trying again. On `429 app_analytics_limit`, drop the rejected batch, preserve the counter and suspend collection until the indicated reset. The mobile controller handles both cases and saves the deadline across app restarts.
 
 ## Create and edit
 
@@ -93,6 +115,6 @@ SDK errors expose the API code, HTTP status when available, request ID, optional
 | `503` | Inspect the code. Analytics may be disabled. Retry transient unavailability with a bounded delay. |
 | Timeout, transport failure or invalid response | Check connectivity and the configured origin. Reconcile writes before retrying. |
 
-The SDKs set a 10-second default timeout and make no application-level retries. Bound your total retry budget, add jitter and honor `Retry-After`. A transport can have its own behavior for safe reads. Do not infer that a timed-out write failed on the server.
+Direct SDK calls use a 10-second default timeout and leave application-level retries to the caller. The optional [mobile analytics controller](mobile-analytics.md) manages its own queue and retries for app opens. For calls you manage, bound your total retry budget, add jitter and honor `Retry-After`. A transport can have its own behavior for safe reads. A timed-out write may have succeeded on the server.
 
 For a create, generate one unique visible-ASCII `Idempotency-Key` of 1–255 characters and persist it with the operation. The service can replay a stored response for 24 hours. Reusing a key with different input can return `409`. The record is saved after the write, so concurrent requests or a crash before recording can still duplicate work. Serialize your own jobs when this matters. For events, use [stable event IDs](attribution.md#product-events). Avoid blind retries of clicks and one-time attribution calls.

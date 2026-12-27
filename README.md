@@ -1,6 +1,6 @@
 # Shortify SDKs
 
-Create a short URL on your server, resolve it in a browser or open a product directly in an Android or iOS app. The libraries in this directory cover the 24 operations of Shortify v1. Each package includes its own install instructions and tests.
+Create a short URL on your server, resolve it in a browser or open a product directly in an Android or iOS app. The libraries in this directory cover the 24 public operations of Shortify v1 and one [opt-in mobile analytics pilot](docs/mobile-analytics.md). Each package includes its own install instructions and tests.
 
 **Start here** · Choose a package below, then choose a key. Use the [release list](https://github.com/shortify/shortify-sdk/releases) to confirm availability. Until your package appears on its registry, [build from source](docs/testing.md). A commit on `main` does not publish any packages.
 
@@ -32,7 +32,7 @@ Create a short URL on your server, resolve it in a browser or open a product dir
 | --- | --- | --- |
 | **Server API Key** `sk_live_…` | A trusted backend or worker | 16 operations for links, deep links, domains, analytics and events |
 | **Short-link Client Key** `pk_live_…` | Websites, Android and iOS | 3 operations for public short links in the workspace |
-| **App API Key** `pk_app_live_…` | One Android or iOS deep-link app | 5 operations for that app's public deep links and attribution |
+| **App API Key** `pk_app_live_…` | One Android or iOS deep-link app | 5 public operations for links and attribution, plus app opens for approved pilots |
 
 Store the Server API Key in your backend secret manager. Never put it in public environment variables, application bundles, logs or build artifacts. Client keys can be read from an app. Enforce user authorization in your own service before showing private content, issuing credits or recording purchases.
 
@@ -73,7 +73,7 @@ For someone who installs the app after clicking, use the [attribution guide](doc
 
 ## Reference and development
 
-- [Backend and API reference](docs/api.md) maps all 24 operations to paths, parameters, response envelopes, errors and retry rules.
+- [Backend and API reference](docs/api.md) maps all 25 candidate operations to paths, parameters, response envelopes, errors and retry rules.
 - [Mobile attribution and event guidelines](docs/attribution.md) explain consent, deduplication, explicit identifiers and one-time redemption.
 - [Testing and packaging](docs/testing.md) covers local builds, the contract suite and mobile examples.
 - [Contributing](CONTRIBUTING.md) and [release instructions](docs/releases.md) describe validation and distribution.

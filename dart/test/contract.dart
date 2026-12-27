@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:shortify/shortify.dart';
+import 'analytics.dart';
 
 void check(bool ok) {
   if (!ok) throw StateError('SDK check failed');
@@ -27,6 +28,17 @@ Future<void> verifyHandlers(String base) async {
     check(click.data.eligible);
     final ctx = Attribution.id(click.data.attributionId);
     final open = await app.firstOpen(attribution: ctx);
+    final dir = await Directory.systemTemp.createTemp('shortify-handler-');
+    try {
+      final analytics = app.appAnalytics(
+          appId: 'app_1', storage: AppAnalyticsFileStorage(() async => dir));
+      await analytics.enable(initialRun: InitialRun.firstLaunch);
+      await analytics.foreground();
+      await analytics.flush();
+      await analytics.disableAndClear();
+    } finally {
+      await dir.delete(recursive: true);
+    }
     check(open.data.deferredDeepLink?.linkId == link.linkId);
     check(!(await app.deferred(ctx)).data.matched);
     final receipt = await app.track(
@@ -40,6 +52,7 @@ Future<void> main() async {
   final api = Platform.environment['SHORTIFY_TEST_API'];
   if (api != null) return verifyHandlers(api);
   final base = Platform.environment['SHORTIFY_MOCK_URL']!;
+  await analyticsTests();
   for (final platform in NativePlatform.values) {
     final config =
         ShortifyConfig(baseUrl: base, environment: 'test', platform: platform);
@@ -52,6 +65,16 @@ Future<void> main() async {
             ShortifyConfig(baseUrl: 'http://example.org', platform: platform)));
     final short = ShortLinks('pk_live_test', config: config);
     final deep = DeepLinks('pk_app_live_test', config: config);
+    final opens = await deep.recordAppEvents(AppEventsRequest(
+        appId: 'app_1',
+        installationId: 'd184a1c1-44c6-4fa9-b780-27c9820cc28f',
+        events: [
+          AppOpen(
+              sequence: 1,
+              occurredAt: DateTime.now(),
+              initialRun: InitialRun.unknown)
+        ]));
+    check(opens.data.accepted.single.status == 'queued');
     rejects(() => short.publish([]));
     final ignored = await deep.handleLink(
         Uri.parse('https://go.example.com.evil.test/offer'),

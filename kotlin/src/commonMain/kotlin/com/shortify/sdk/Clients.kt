@@ -1,6 +1,8 @@
 package com.shortify.sdk
 
 import kotlinx.serialization.json.*
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
 /** A stored ID, a complete HTTPS URL or an exact domain and key pair. */
 class LinkRef private constructor(internal val body: JsonObject) {
@@ -58,9 +60,45 @@ class ShortLinks internal constructor(http: Transport) : LinkClient(http) {
         this(Transport(Scope.SHORT, clientKey, config))
 }
 
+@OptIn(ExperimentalAtomicApi::class)
 class DeepLinks internal constructor(http: Transport) : LinkClient(http) {
     constructor(appKey: String, config: ShortifyConfig = ShortifyConfig()) :
         this(Transport(Scope.APP, appKey, config))
+
+    private val analytics = AtomicReference<Pair<String, AutoCloseable>?>(null)
+
+    internal inline fun <reified T : AutoCloseable> controller(id: String, create: () -> T): T {
+        if (analytics.load() == null) {
+            val candidate = create()
+            if (!analytics.compareAndSet(null, id to candidate)) candidate.close()
+        }
+        val (bound, value) = checkNotNull(analytics.load())
+        require(bound == id && value is T) { "Use one analytics mode and app per DeepLinks client" }
+        return value
+    }
+
+    /** No observer or storage access until the host enables measurement. */
+    fun manualAppAnalytics(
+        appId: String, storage: AppAnalyticsStorage, appVersion: String? = null, osMajor: Int? = null,
+        onIssue: (AnalyticsIssue) -> Unit = {},
+    ) = controller(appId) { AppAnalytics(this, appId, storage, appVersion, osMajor, onIssue) }
+
+    suspend fun recordAppEvents(batch: AppEventsRequest): Response<AppEventsReceipt> {
+        require(batch.events.size in 1..50)
+        return http.call("app-events", buildJsonObject {
+            put("schemaVersion", 1)
+            put("appId", batch.appId)
+            put("installationId", batch.installationId)
+            put("events", JsonArray(batch.events.map { event ->
+                JsonObject(wireJson.encodeToJsonElement(event).jsonObject + ("type" to JsonPrimitive("app_open")))
+            }))
+        }, expectedStatus = 202)
+    }
+
+    override fun close() {
+        analytics.exchange(null)?.second?.close()
+        super.close()
+    }
 
     suspend fun resolveKey(key: String) = resolve(LinkRef.key(key))
 

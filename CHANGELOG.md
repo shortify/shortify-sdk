@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added an opt-in mobile analytics pilot for Android, KMP, Swift, React Native and Flutter. It records foreground opens independently of links, with local persistence, replay protection and consent controls. Collection remains off on upgrade.
+- Added a native app-key operation for open batches, an initial-run signal and sample integrations. Existing link attribution and browser and server clients are unchanged.
+
 ## 0.1.0
 
 - Added server clients for JavaScript and TypeScript, Kotlin/JVM, Java, Python, Rust, Go, .NET, PHP and Ruby.

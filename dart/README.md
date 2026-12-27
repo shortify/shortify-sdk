@@ -37,3 +37,7 @@ final receipt = await app.track(
 `DeepLinks` adds `resolveKey`, `clickKey`, `firstOpen` and `deferred`. To redeem an explicit ID use `await app.firstOpen(attribution: Attribution.id(id))`. Use `Attribution.playReferrer(raw)` only for an Android referrer from your own native integration. Prefer extracting just the Shortify ID. A successful first open and a deferred lookup consume the same pending route.
 
 `ShortifyConfig` accepts `timeout`, `baseUrl` and `environment`. Platform detection is automatic on device. The `platform` override is useful in Dart VM tests. Catch `ShortifyException` and inspect `code`, `status`, `requestId` and `retryAfter`. An app should still open normally after a failed lookup. See [attribution guidelines](https://github.com/shortify/shortify-sdk/blob/main/docs/attribution.md) for fallbacks and replay behavior.
+
+## App opens
+
+The [mobile analytics pilot](../docs/mobile-analytics.md) adds an opt-in controller to the native deep-link client. Use a matching source build and an enabled app. Updating the library alone sends no opens.

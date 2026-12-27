@@ -54,6 +54,9 @@ class ContractTest {
                 if (it is DeepLinks) {
                     val ctx = Attribution(attributionId = click.attributionId)
                     assertEquals(link, it.firstOpen(ctx).data.deferredDeepLink)
+                    val opens = AppEventsRequest("app_1", "d184a1c1-44c6-4fa9-b780-27c9820cc28f",
+                        listOf(AppOpen(1, "2026-12-01T10:00:00.000Z", InitialRun.UNKNOWN)))
+                    assertEquals("queued", it.recordAppEvents(opens).data.accepted.single().status)
                     assertFalse(it.deferred(ctx).data.matched)
                 }
             }

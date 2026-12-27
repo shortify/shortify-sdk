@@ -73,6 +73,13 @@ def enableProguardInReleaseBuilds = false
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
 repositories {
+    // Use the matching local Android SDK for opt-in analytics pilots.
+    if (project.hasProperty("shortifyLocal")) {
+        maven {
+            url = uri(rootProject.file("../../../kotlin/build/repository"))
+            content { includeGroup("com.shortify") }
+        }
+    }
     maven {
         url = uri("https://maven.shortify.com")
         content { includeGroup("com.shortify") }

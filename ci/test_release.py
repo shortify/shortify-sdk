@@ -2,13 +2,16 @@
 
 import json
 import os
+import plistlib
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import call, patch
+from zipfile import ZipFile
 
 import central
 import release
+import swift_package
 from version import VERSION
 
 
@@ -80,6 +83,15 @@ class Gates(unittest.TestCase):
                     release.check_context("all", VERSION)
             else:
                 self.assertEqual(release.check_context("all", VERSION), self.sha)
+
+    def test_swift_download_includes_privacy_resource(self):
+        with TemporaryDirectory() as temp:
+            swift_package.package(Path(temp))
+            with ZipFile(Path(temp) / f"Shortify-{VERSION}.zip") as bundle:
+                self.assertIn(b'process("PrivacyInfo.xcprivacy")', bundle.read("Shortify/Package.swift"))
+                manifest = plistlib.loads(bundle.read("Shortify/Sources/Shortify/PrivacyInfo.xcprivacy"))
+                self.assertIs(manifest["NSPrivacyTracking"], False)
+                self.assertTrue(manifest["NSPrivacyCollectedDataTypes"])
 
     def test_reject_mismatched_swift_download(self):
         with TemporaryDirectory() as temp, patch("release.ROOT", Path(temp)):

@@ -4,6 +4,9 @@ import android.content.Intent;
 import android.net.Uri;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.shortify.sdk.AsyncDeepLinks;
+import com.shortify.sdk.AppEventsRequest;
+import com.shortify.sdk.AppOpen;
+import com.shortify.sdk.InitialRun;
 import com.shortify.sdk.ResolvedLink;
 import com.shortify.sdk.ShortifyAndroid;
 import com.shortify.sdk.ShortifyConfig;
@@ -28,6 +31,11 @@ public class JavaClientTest {
             assertEquals("queued", receipt.getData().getAccepted().get(0).getStatus());
             assertNull(app.firstOpenFromReferrer("utm_source=organic").get(15, TimeUnit.SECONDS));
             assertTrue(app.firstOpen("attr_1").get(15, TimeUnit.SECONDS).getData().getMatched());
+            var open = new AppOpen(1, "2026-12-01T00:00:00.000Z", InitialRun.EXISTING, "1.0", 15);
+            var batch = new AppEventsRequest("app_1", "d184a1c1-44c6-4fa9-b780-27c9820cc28f",
+                java.util.Collections.singletonList(open));
+            assertEquals("queued", app.recordAppEvents(batch).get(15, TimeUnit.SECONDS)
+                .getData().getAccepted().get(0).getStatus());
             assertNull(app.handleIntent(view, "other.example.org").get(15, TimeUnit.SECONDS));
         }
     }

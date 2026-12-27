@@ -91,12 +91,22 @@ internal class Transport(
 
     override fun close() = client.close()
 
+    internal fun analyticsKey(appId: String): Pair<String, Boolean> {
+        require(scope == Scope.APP && appId.matches(Regex("[A-Za-z0-9_-]{1,128}")))
+        require(config.environment == "live" || config.environment == "test")
+        val origin = Url(config.baseUrl)
+        val name = listOf("opens-v1", origin.protocol.name, origin.host.lowercase(), origin.port,
+            appId, platform, config.environment).joinToString("|")
+        return name to (config.environment == "test")
+    }
+
     suspend inline fun <reified T> call(
         path: String,
         body: JsonObject? = null,
         method: HttpMethod = if (body == null) HttpMethod.Get else HttpMethod.Post,
         query: Map<String, String> = emptyMap(),
         idempotencyKey: String? = null,
+        expectedStatus: Int? = null,
     ): Response<T> {
         if (idempotencyKey != null) require(idempotencyKey.length in 1..255 && idempotencyKey.all { it.code in 33..126 })
         val response = try {
@@ -137,6 +147,7 @@ internal class Transport(
                 throw ShortifyException(error.getValue("code").jsonPrimitive.content,
                     error.getValue("message").jsonPrimitive.content, status, id, retry, error["details"])
             }
+            require(expectedStatus == null || status == expectedStatus)
             val data = result.getValue("data")
             val pagination = result["pagination"]?.let { wireJson.decodeFromJsonElement<Pagination>(it) }
             require(data is JsonObject || data is JsonArray && pagination != null)

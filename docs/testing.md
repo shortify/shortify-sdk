@@ -31,7 +31,7 @@ If GitHub reports that it could not assign a hosted Mac, [Retry unassigned SDK c
 
 ## Gradle
 
-Use JDK 21 and the included Gradle wrapper. Set `ANDROID_HOME` for the multiplatform build and install Android SDK packages `platforms;android-37.0` and `build-tools;37.0.0`. On Apple silicon with Xcode the multiplatform task also builds iOS device and simulator artifacts. The Android sample uses the [public repository](maven.md) by default. Pass `-PshortifyLocal` to test your local SDK, as `sh check.sh kotlin android-build` does.
+Use JDK 21 and the included Gradle wrapper. Set `ANDROID_HOME` for the multiplatform build and install Android SDK packages `platforms;android-37.0` and `build-tools;37.0.0`. On Apple silicon with Xcode the multiplatform task also builds iOS device and simulator artifacts. Use the local SDK for the pilot sample with `-PshortifyLocal`, as `sh check.sh kotlin android-build` does.
 
 ```sh
 ./kotlin/gradlew -p java publishAllPublicationsToLocalBuildRepository
@@ -71,3 +71,7 @@ IOS_SIMULATOR=YOUR_SIMULATOR_UDID sh check.sh ios
 ## Reproduce CI
 
 See [the checks workflow](../.github/workflows/checks.yml) for the runtime versions and [the packaging script](../ci/build.sh) for exact commands. For example, run `bash ci/build.sh npm` or, with `build` and `twine` installed, `bash ci/build.sh pypi`. Use a clean checkout. Output archives are placed under `dist` by registry. No check needs a publishing token.
+
+## Mobile analytics checks
+
+Use a source build for the [pilot](mobile-analytics.md). The candidate covers 25 operations in total, with 9 operations on mobile. Exercise foreground returns and a restart after an offline open. Verify the same installation, increasing sequence numbers, withdrawal during a request and separate test and live queues. The browser and server APIs have no app-open writer.

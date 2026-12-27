@@ -2,6 +2,11 @@
     <string name="link_host" translatable="false">go.example.com</string>
     <string name="app_key" translatable="false">pk_app_live_replace_me</string>
     <string name="app_name">Shortify</string>
+    <string name="analytics_app_id" translatable="false"></string>
+    <string name="allow_opens">Share a random ID and app opens in Test</string>
+    <string name="clear_opens">Stop and clear saved opens</string>
+    <string name="opens_enabled">Test opens enabled</string>
+    <string name="opens_failed">Could not clear saved opens</string>
     <string name="offline">Offline example</string>
     <string name="live">App Links</string>
     <string name="headline">Open a product</string>

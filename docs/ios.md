@@ -68,3 +68,7 @@ The installed app receives Universal Links through iOS. The App Store path suppl
 Verify the cold and warm paths, offline startup, mismatched domains, disabled or expired links, stale IDs, a repeated redemption and dismissal of any consent prompt. A signed-device check is still required for your domain.
 
 See Apple's [Associated Domains guide](https://developer.apple.com/documentation/xcode/supporting-associated-domains), [Universal Links guide](https://developer.apple.com/documentation/xcode/supporting-universal-links-in-your-app) and [SwiftUI URL handler](https://developer.apple.com/documentation/swiftui/view/onopenurl(perform:)).
+
+## App traffic
+
+See [mobile app analytics](mobile-analytics.md) for the opt-in pilot. App opens are independent of first-open attribution. An existing app updating its SDK should use existing or unknown unless the host can establish its first launch.

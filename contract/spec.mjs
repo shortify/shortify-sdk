@@ -14,7 +14,7 @@ export const operations = Object.entries(spec.paths).flatMap(([path, methods]) =
 )
 
 export function checkContract() {
-    assert.equal(operations.length, 24)
+    assert.equal(operations.length, 25)
     const ids = new Set()
     for (const { path, scope, operationId, status, parameters } of operations) {
         assert.ok(operationId && !ids.has(operationId), "Missing or duplicate operationId for " + path)

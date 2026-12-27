@@ -1,6 +1,6 @@
 import Foundation
 
-/// Scoped, stateless client. Only explicit calls send data. The app decides when to record a click or event.
+/// Scoped link client. The app decides when to record a click or event.
 public class LinkClient: @unchecked Sendable {
     fileprivate let transport: Transport
 
@@ -71,6 +71,34 @@ public final class ShortLinks: LinkClient, @unchecked Sendable {
 
 /// App-bound deep links only. Pass the App API Key for this iOS app.
 public final class DeepLinks: LinkClient, @unchecked Sendable {
+    private let analyticsLock = NSLock()
+    private var controllers: [String: AppAnalytics] = [:]
+
+    public func recordAppEvents(_ batch: AppEventsRequest) async throws -> Response<AppEventsReceipt> {
+        guard (1...50).contains(batch.events.count) else {
+            throw ShortifyError("invalid_app_events", "Send 1 to 50 app opens.")
+        }
+        return try await transport.send("app-events", batch, expectedStatus: 202)
+    }
+
+    /// Returns the same dormant controller on repeated calls for this app.
+    public func appAnalytics(appId: String,
+                             appVersion: String? = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+                             osMajor: Int? = ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                             onIssue: @escaping @Sendable (AnalyticsIssue) -> Void = { _ in }) -> AppAnalytics {
+        analyticsLock.lock()
+        defer { analyticsLock.unlock() }
+        if let existing = controllers[appId] { return existing }
+        let http = transport
+        let controller = AppAnalytics(appId: appId, origin: http.origin, environment: http.environment,
+                                      appVersion: appVersion, osMajor: osMajor, onIssue: onIssue) { batch in
+            let receipt: Response<AppEventsReceipt> = try await http.send("app-events", batch, expectedStatus: 202)
+            return receipt.data
+        }
+        controllers[appId] = controller
+        return controller
+    }
+
     public init(appKey: String, config: ShortifyConfig = .init()) throws {
         try super.init(Transport(scope: .app, key: appKey, config: config))
     }
