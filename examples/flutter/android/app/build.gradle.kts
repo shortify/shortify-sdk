@@ -5,7 +5,7 @@ plugins {
 }
 
 dependencies {
-    implementation("com.shortify:shortify:0.2.0")
+    implementation("com.shortify:shortify:0.2.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
 }
 

@@ -1,6 +1,6 @@
 # Mobile app analytics
 
-With Shortify 0.2.0 you can measure app opens even if your app has no links. Initialize once per process. When the workspace owner has enabled collection and the user has granted permission, Shortify handles foreground detection, a random installation ID, persistent offline delivery and retries. Upgrading alone sends nothing.
+With Shortify 0.2.1 you can measure app opens even if your app has no links. Initialize once per process. When the workspace owner has enabled collection and the user has granted permission, Shortify handles foreground detection, a random installation ID, persistent offline delivery and retries. Upgrading alone sends nothing.
 
 ## What an open means
 
@@ -73,7 +73,7 @@ After saving a decision, call `sdk.setConsent(Consent.GRANTED)` or `sdk.setConse
 
 ## KMP iOS
 
-In your Kotlin iOS application code, initialize on the main thread. The iOS adapter combines scene visibility and ignores temporary inactivity.
+Initialize on the main thread in the iOS app. Use 0.2.1 or later when calling from a SwiftUI app initializer. A saved grant can arrive before UIKit has created the first scene. Shortify waits for foreground activity, combines visibility across scenes and ignores temporary inactivity.
 
 ```kotlin
 import com.shortify.sdk.*
@@ -126,14 +126,14 @@ Use `await sdk.setConsent("granted")` or `await sdk.setConsent("denied")`. The f
 
 ## Flutter
 
-Use the optional [`shortify_flutter` plugin](https://github.com/shortify/shortify-sdk/tree/v0.2.0/flutter) from this release. The plugin re-exports the Dart client from pub.dev. Add it to `pubspec.yaml`, run `flutter pub get` and rebuild your apps. Call once in the main UI isolate before `runApp`. Android uses the app's no-backup directory. iOS excludes the Application Support subdirectory from backups.
+Use the optional [`shortify_flutter` plugin](https://github.com/shortify/shortify-sdk/tree/v0.2.1/flutter) from this release. The plugin re-exports the Dart client from pub.dev. Add it to `pubspec.yaml`, run `flutter pub get` and rebuild your apps. Call once in the main UI isolate before `runApp`. Android uses the app's no-backup directory. iOS excludes the Application Support subdirectory from backups.
 
 ```yaml
 dependencies:
   shortify_flutter:
     git:
       url: https://github.com/shortify/shortify-sdk.git
-      ref: v0.2.0
+      ref: v0.2.1
       path: flutter
 ```
 

@@ -174,7 +174,7 @@ public final class Shortify {
     private <T> Result<T> send(String method, String path, Object body, String idempotencyKey, Type type) {
         var builder = HttpRequest.newBuilder(origin.resolve("/v1/" + path)).timeout(timeout)
             .header("api-key", key).header("Accept", "application/json")
-            .header("x-shortify-sdk-name", "shortify-java").header("x-shortify-sdk-version", "0.2.0");
+            .header("x-shortify-sdk-name", "shortify-java").header("x-shortify-sdk-version", "0.2.1");
         if (idempotencyKey != null) {
             if (!idempotencyKey.matches("[!-~]{1,255}")) throw new IllegalArgumentException("Invalid idempotency key");
             builder.header("Idempotency-Key", idempotencyKey);

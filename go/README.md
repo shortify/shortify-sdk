@@ -3,7 +3,7 @@
 The server SDK uses the Go 1.22+ standard library. From your application's module directory, run
 
 ```sh
-go get github.com/shortify/shortify-sdk/go@v0.2.0
+go get github.com/shortify/shortify-sdk/go@v0.2.1
 ```
 
 ## Create a short link

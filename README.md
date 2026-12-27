@@ -4,7 +4,7 @@ Create a short URL on your server, resolve it in a browser or open a product dir
 
 **Start here** · Choose a package below, then choose a key. Use the [release list](https://github.com/shortify/shortify-sdk/releases) to confirm availability. Until your package appears on its registry, [build from source](docs/testing.md). A commit on `main` does not publish any packages.
 
-**[Install Kotlin Multiplatform, Android or Java](docs/maven.md)** · Add `https://maven.shortify.com` once to your dependency repositories. Use `com.shortify:shortify:0.2.0` for KMP, Android and Kotlin/JVM or `com.shortify:shortify-java:0.2.0` for a Java backend.
+**[Install Kotlin Multiplatform, Android or Java](docs/maven.md)** · Add `https://maven.shortify.com` once to your dependency repositories. Use `com.shortify:shortify:0.2.1` for KMP, Android and Kotlin/JVM or `com.shortify:shortify-java:0.2.1` for a Java backend.
 
 **[Automatic app opens](docs/mobile-analytics.md)** · Initialize once at startup with `autoTrackOpens` and the user's saved choice. The SDK measures foreground opens after a grant, even without a link. The first measured open counts as first seen. Only confirmed first launches contribute to estimated installs. Use `setConsent` when permission changes. Keep `firstOpen` for explicit link attribution.
 
@@ -81,7 +81,7 @@ For someone who installs the app after clicking, use the [attribution guide](doc
 - [Mobile attribution and event guidelines](docs/attribution.md) explain consent, deduplication, explicit identifiers and one-time redemption.
 - [Testing and packaging](docs/testing.md) covers local builds, the contract suite and mobile examples.
 - [Contributing](CONTRIBUTING.md) and [release instructions](docs/releases.md) describe validation and distribution.
-- [Changes in 0.2.0](CHANGELOG.md) include the migration note for previous attribution behavior.
+- [Changes in 0.2.1](CHANGELOG.md) include the migration note for previous attribution behavior.
 
 The base URL is `https://api.shortify.com`. The SDK adds `/v1`. [OpenAPI 3.1](openapi.json) describes every operation.
 

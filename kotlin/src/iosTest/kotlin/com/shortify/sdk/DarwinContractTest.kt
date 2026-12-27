@@ -7,6 +7,22 @@ import kotlin.test.*
 
 class DarwinContractTest {
     @Test
+    fun savedGrantBeforeUIKitLaunch() {
+        // Like a SwiftUI App initializer, the unhosted runner has no UIApplication yet.
+        // Consent alone must not imply visibility, create an installation or contact the API.
+        fun start() = Shortify.initialize(
+            "unhosted", "pk_app_live_fixture", ShortifyConfig("http://127.0.0.1:1", "test"),
+            AnalyticsOptions(autoTrackOpens = true, consent = Consent.GRANTED),
+        )
+        start().use { sdk ->
+            assertSame(sdk, start())
+            assertEquals(AnalyticsState.WAITING_FOR_FOREGROUND, sdk.status.state)
+            assertNull(sdk.status.lastAcceptedSequence)
+            runBlocking { assertNull(sdk.installationIdForErasure()) }
+        }
+    }
+
+    @Test
     fun privateStorage() = runBlocking {
         val storage = IosAnalyticsStorage()
         val key = "shortify-test-" + kotlin.uuid.Uuid.random()

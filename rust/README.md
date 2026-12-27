@@ -4,7 +4,7 @@ An asynchronous backend client built on Reqwest with rustls, Tokio and Serde. Ad
 
 ```toml
 [dependencies]
-shortify = "0.2.0"
+shortify = "0.2.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 serde_json = "1"
 ```

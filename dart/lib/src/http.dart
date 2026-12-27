@@ -67,7 +67,7 @@ final class _Transport {
       ..set('Accept', 'application/json')
       ..set('api-key', _key)
       ..set('x-shortify-sdk-name', 'shortify-dart')
-      ..set('x-shortify-sdk-version', '0.2.0')
+      ..set('x-shortify-sdk-version', '0.2.1')
       ..set('x-shortify-platform', platform.name)
       ..set('x-shortify-environment', config.environment);
     request.add(utf8.encode(jsonEncode(body)));

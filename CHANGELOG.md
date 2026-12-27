@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- Fixed an iOS startup crash in Kotlin Multiplatform when a SwiftUI app initializes Shortify with saved consent before UIKit is ready. The SDK now waits for a visible app without counting a background launch.
+- Initialize once with automatic opens enabled and the host's saved consent. Link attribution and custom events remain explicit. See the [mobile integration guide](docs/mobile-analytics.md).
+- Updated the React Native iOS sample lockfile for the matching SDK version.
+
 ## 0.2.0
 
 - Initialize once to track foreground opens after consent on Android, KMP iOS, Swift, React Native and Flutter. Collection defaults to off. Link conversions and custom events stay explicit.

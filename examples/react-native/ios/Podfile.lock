@@ -2091,7 +2091,7 @@ PODS:
     - React-perflogger (= 0.89.1)
     - ReactNativeDependencies
   - ReactNativeDependencies (0.89.1)
-  - ShortifyOpens (0.2.0):
+  - ShortifyOpens (0.2.1):
     - React-Core
   - SocketRocket (0.7.1):
     - ReactNativeDependencies
@@ -2458,7 +2458,7 @@ SPEC CHECKSUMS:
   ReactCodegen: 3195167b342ece4e9fb59faba3d5d0075e3b3474
   ReactCommon: 08a74d480097e3f7e21006b77f4c6d37b1f73e57
   ReactNativeDependencies: 890532ff89b1599792ad71429ec6a2b4f47a5907
-  ShortifyOpens: 01d645b5d1b9e60e123086f0e62738f1ba7d5086
+  ShortifyOpens: b47dda067f68da8a07f96bfa38b57831b686a178
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
   Yoga: d1c536142c5ff8ec8cd856ab2a7c227a1d875c8e
 
