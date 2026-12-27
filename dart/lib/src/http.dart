@@ -38,14 +38,16 @@ final class _Transport {
     }
   }
 
-  Future<Response<T>> send<T>(
-      String action, Json body, T Function(Json) decode) async {
+  Future<Response<T>> send<T>(String action, Json body, T Function(Json) decode,
+      {int? expectedStatus, void Function(HttpClient)? onClient}) async {
     final path = deep ? 'deep-links' : 'short-links';
     final url = origin.replace(path: '/v1/client/$path/$action');
     // Isolate requests from application cookies. Closing on timeout also aborts a pending socket.
     final client = HttpClient()..connectionTimeout = config.timeout;
     try {
-      return await _post(client, url, body, decode).timeout(config.timeout);
+      onClient?.call(client);
+      return await _post(client, url, body, decode, expectedStatus)
+          .timeout(config.timeout);
     } on TimeoutException {
       throw const ShortifyException('timeout', 'Shortify request timed out');
     } on IOException {
@@ -56,8 +58,8 @@ final class _Transport {
     }
   }
 
-  Future<Response<T>> _post<T>(
-      HttpClient client, Uri url, Json body, T Function(Json) decode) async {
+  Future<Response<T>> _post<T>(HttpClient client, Uri url, Json body,
+      T Function(Json) decode, int? expectedStatus) async {
     final request = await client.postUrl(url);
     request.followRedirects = false;
     request.headers
@@ -91,6 +93,7 @@ final class _Transport {
       }
       if (status < 200 ||
           status >= 300 ||
+          (expectedStatus != null && status != expectedStatus) ||
           data['success'] != true ||
           id == null) throw invalid();
       return Response._(decode(data['data'] as Json), id);

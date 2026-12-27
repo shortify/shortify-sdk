@@ -106,6 +106,25 @@ function responseFor(op, params, body, headers) {
         case "getDeferredDeepLink":
             assert.ok(body.attributionId || body.installReferrer || body.clickId)
             return { matched: false, deferredDeepLink: null }
+        case "recordAppEvents": {
+            assert.deepEqual(Object.keys(body).sort(), ["appId", "events", "installationId", "schemaVersion"])
+            assert.equal(body.schemaVersion, 1)
+            assert.equal(body.appId, "app_1")
+            assert.match(body.installationId, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i)
+            assert.ok(body.events.length && body.events.length <= 50)
+            for (const event of body.events) {
+                assert.equal(event.type, "app_open")
+                assert.ok(Number.isInteger(event.sequence) && event.sequence > 0)
+                assert.equal(new Date(event.occurredAt).toISOString(), event.occurredAt)
+                if (event.sequence === 1) assert.ok(["first_launch", "existing", "unknown"].includes(event.initialRun))
+                else assert.ok(!("initialRun" in event))
+                for (const field of Object.keys(event)) {
+                    assert.ok(["type", "sequence", "occurredAt", "initialRun", "appVersion", "osMajor"].includes(field))
+                    assert.notEqual(event[field], null)
+                }
+            }
+            return { accepted: body.events.map(({ sequence }) => ({ sequence, status: "queued" })) }
+        }
         case "recordFirstOpen":
             assert.equal(body.attributionId, "attr_1")
             return { openId: "open_1", matched: true, deferredDeepLink: reference }

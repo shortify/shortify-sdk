@@ -64,10 +64,10 @@ enum Scope: String {
 }
 
 final class Transport: Sendable {
-    private let origin: URL
+    let origin: URL
     private let session: URLSession
     private let key: String
-    private let environment: String
+    let environment: String
 
     init(scope: Scope, key: String, config: ShortifyConfig) throws {
         guard scope.prefixes.contains(where: { key.count > $0.count && key.hasPrefix($0) }),
@@ -96,7 +96,8 @@ final class Transport: Sendable {
 
     deinit { session.invalidateAndCancel() }
 
-    func send<Body: Encodable, Value: Decodable & Sendable>(_ endpoint: String, _ body: Body) async throws -> Response<Value> {
+    func send<Body: Encodable, Value: Decodable & Sendable>(_ endpoint: String, _ body: Body,
+                                                          expectedStatus: Int? = nil) async throws -> Response<Value> {
         var request = URLRequest(url: origin.appendingPathComponent(endpoint))
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -128,7 +129,7 @@ final class Transport: Sendable {
         if let error = envelope?.error, envelope?.success == false {
             throw ShortifyError(error.code, error.message, status: status, requestId: id, retryAfter: retry, details: error.details)
         }
-        guard (200..<300).contains(status), envelope?.success == true,
+        guard (200..<300).contains(status), expectedStatus == nil || expectedStatus == status, envelope?.success == true,
               let decoded = try? decoder.decode(Response<Value>.self, from: data) else {
             throw ShortifyError("invalid_response", "Invalid Shortify response.", status: status, requestId: id, retryAfter: retry)
         }

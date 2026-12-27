@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { initial, teas, visit, restore } from './links';
+import { AppOpens } from './AppOpens';
 import { host, testAnalytics } from './config.json';
 
 let queue = Promise.resolve();
@@ -103,11 +104,11 @@ export default function App() {
             ))}
           </View>
           <Text style={s.note}>
-            Preview without tracking.{' '}
             {testAnalytics
               ? 'External links send test analytics.'
-              : 'Test analytics are off.'}
+              : 'Link analytics are off.'}
           </Text>
+          <AppOpens />
         </ScrollView>
       </SafeAreaView>
     </SafeAreaProvider>

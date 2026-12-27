@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_links/app_links.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shortify/shortify.dart';
 
 import 'config.dart';
 import 'links.dart';
@@ -33,6 +35,67 @@ class Lab extends StatefulWidget {
 }
 
 class _LabState extends State<Lab> {
+  AppAnalytics? opens;
+  AppLifecycleListener? lifecycle;
+  bool collecting = false;
+  bool updating = false;
+
+  Future<void> setCollection(bool allowed) async {
+    if (updating || analyticsAppId.isEmpty) return;
+    setState(() => updating = true);
+    try {
+      final analytics = opens ??=
+          DeepLinks(
+            appKey,
+            config: const ShortifyConfig(environment: 'test'),
+          ).appAnalytics(
+            appId: analyticsAppId,
+            storage: AppAnalyticsFileStorage(() async {
+              final path = await const MethodChannel('shortify/play')
+                  .invokeMethod<String>('analyticsDirectory');
+              if (path == null || path.isEmpty) {
+                throw StateError('Missing private directory');
+              }
+              return Directory(path);
+            }),
+            onIssue: (issue) {
+              if (mounted) {
+                setState(() => state.warning = 'App analytics · ${issue.name}');
+              }
+            },
+          );
+      lifecycle?.dispose();
+      lifecycle = null;
+      if (allowed) {
+        // This example cannot prove an install, so the default is unknown.
+        await analytics.enable();
+        if (!mounted) return;
+        void changed(AppLifecycleState phase) {
+          if (phase == AppLifecycleState.resumed) {
+            unawaited(analytics.foreground());
+          }
+          if (phase == AppLifecycleState.hidden ||
+              phase == AppLifecycleState.paused) {
+            unawaited(analytics.background());
+          }
+        }
+
+        lifecycle = AppLifecycleListener(onStateChange: changed);
+        final phase = WidgetsBinding.instance.lifecycleState;
+        if (phase != null) changed(phase);
+      } else {
+        await analytics.disableAndClear();
+      }
+      if (mounted) setState(() => collecting = allowed);
+    } catch (_) {
+      if (mounted) {
+        setState(() => state.warning = 'Could not change app analytics');
+      }
+    } finally {
+      if (mounted) setState(() => updating = false);
+    }
+  }
+
   Receipt state = Receipt();
   late final StreamSubscription<String> links;
   Future<void> queue = Future.value();
@@ -73,6 +136,8 @@ class _LabState extends State<Lab> {
 
   @override
   void dispose() {
+    lifecycle?.dispose();
+    unawaited(opens?.background());
     links.cancel();
     super.dispose();
   }
@@ -235,9 +300,28 @@ class _LabState extends State<Lab> {
             ),
             const SizedBox(height: 16),
             Text(
-              "Preview without tracking. ${testAnalytics ? 'External links send test analytics.' : 'Test analytics are off.'}",
+              testAnalytics
+                  ? 'External links send test analytics.'
+                  : 'Link analytics are off.',
               style: const TextStyle(color: Color(0xff456055), height: 1.5),
             ),
+            if (analyticsAppId.isNotEmpty &&
+                !appKey.endsWith('_replace_me')) ...[
+              const SizedBox(height: 12),
+              Text('App opens · Test', style: value),
+              const Text(
+                'Share a random installation ID and foreground opens for this test. Stop to clear the local queue.',
+              ),
+              TextButton(
+                onPressed: updating ? null : () => setCollection(!collecting),
+                child: Text(collecting ? 'Stop and clear' : 'Allow test opens'),
+              ),
+              if (!collecting)
+                TextButton(
+                  onPressed: updating ? null : () => setCollection(false),
+                  child: const Text('Clear any saved opens'),
+                ),
+            ],
           ],
         ),
       ),

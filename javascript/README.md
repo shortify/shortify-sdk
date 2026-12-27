@@ -99,3 +99,7 @@ The helper filters HTTPS host, query and fragment before resolution. `app.firstO
 Native runtimes need standards-compatible URL, Fetch, AbortController and redirect handling. Verify the target runtime with your networking adapter. If it cannot reject redirects, use the native Kotlin or Swift client. A browser or WebView must use the browser entry point. No React Native bridge or automatic link listener is installed.
 
 See [HTTP and error behavior](https://github.com/shortify/shortify-sdk/blob/main/docs/api.md) and [event and attribution guidelines](https://github.com/shortify/shortify-sdk/blob/main/docs/attribution.md) in the source checkout.
+
+## App opens
+
+The [mobile analytics pilot](../docs/mobile-analytics.md) adds an opt-in controller to the native deep-link client. Use a matching source build and an enabled app. Updating the library alone sends no opens.

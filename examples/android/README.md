@@ -1,9 +1,11 @@
 # Android example
 
-This app uses the [public Shortify repository](../../docs/maven.md). Open it directly in Android Studio. You need JDK 21, Android SDK 37 (`platforms;android-37.0`, `build-tools;37.0.0`), `ANDROID_HOME` and an API 24+ emulator. From the Shortify repository root run the following.
+This source build uses the local pilot SDK. The [public Shortify repository](../../docs/maven.md) carries released versions. Open it directly in Android Studio. You need JDK 21, Android SDK 37 (`platforms;android-37.0`, `build-tools;37.0.0`), `ANDROID_HOME` and an API 24+ emulator. From the Shortify repository root run the following.
 
 ```sh
-./kotlin/gradlew -p examples/android assembleDebug
+sh check.sh kotlin android-build
+# Use -PshortifyLocal for subsequent builds
+./kotlin/gradlew -p examples/android -PshortifyLocal assembleDebug
 ```
 
 Open `examples/android` and run the application. With the placeholder key, **Preview product** routes a local object to Green tea. No account or test secret is required. The sample uses the wrapper at `kotlin/gradlew`. You can also install the debug APK in `build/outputs/apk/debug` with `adb -s emulator-5554 install -r build/outputs/apk/debug/shortify-example-debug.apk` from this directory. Substitute your emulator ID.
@@ -22,3 +24,7 @@ For a development build against the local SDK, use `sh check.sh kotlin android-b
 With the original placeholder intact and a dedicated emulator running, execute `ANDROID_SERIAL=emulator-5554 sh check.sh android` from the repository root. The script installs the app and its test package, adds one temporary adb reverse mapping and removes that mapping on exit. The debug configuration allows HTTP to 127.0.0.1 for these tests. Release builds inherit no cleartext exception.
 
 See the [Kotlin integration tests](src/androidTest/java/com/shortify/example/ContractTest.kt) and [Java consumer](src/androidTest/java/com/shortify/example/JavaClientTest.java). The emulator tests do not simulate an actual Play Store delivery.
+
+## Test foreground opens
+
+For this [pilot](../../docs/mobile-analytics.md), build the matching SDK and sample together from the repository root. Configure `app_key` and `analytics_app_id` in [strings.xml](src/main/res/values/strings.xml). Leave the ID blank to hide the controls. Allow Test opens, rotate, background the app and return, then stop and clear. Rotation adds no opens. The app reports unknown initial history.

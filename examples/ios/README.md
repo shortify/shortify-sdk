@@ -12,3 +12,7 @@ Tap **Preview product**. A local object passes through the same allowlist as a r
 4. Follow the [iOS verification checklist](../../docs/ios.md). Tap **Resolve link** to verify the API path, then open the HTTPS link from Messages on a signed device to verify the OS handoff.
 
 The sample uses `onOpenURL` and cancels a pending resolution when a newer link arrives. It deliberately leaves click tracking and install attribution to the host application's consent and lifecycle flow.
+
+## Test foreground opens
+
+Configure the app key and `analyticsAppId` in [ShortifyExample.swift](ShortifyExample.swift) for a [pilot app](../../docs/mobile-analytics.md). Leave the ID blank to hide the controls. Allow Test opens, background and return, then stop and clear. The app uses a separate Test client and reports unknown initial history.

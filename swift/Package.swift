@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.iOS(.v15), .macOS(.v12)],
     products: [.library(name: "Shortify", targets: ["Shortify"])],
     targets: [
-        .target(name: "Shortify"),
+        .target(name: "Shortify", resources: [.process("PrivacyInfo.xcprivacy")]),
         .testTarget(name: "ShortifyTests", dependencies: ["Shortify"])
     ]
 )

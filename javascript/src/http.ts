@@ -61,7 +61,17 @@ export class Transport {
     }
   }
 
-  async send<T>(method: string, path: string, options: CreateOptions = {}, body?: object, query?: object): Promise<Result<T>> {
+  appNamespace(appId: string) {
+    const platform = this.#metadata["x-shortify-platform"]
+    const environment = this.#metadata["x-shortify-environment"]
+    if (resourceId(appId).length > 128 || !platform || (environment !== "test" && environment !== "live")) {
+      throw new TypeError("Expected a mobile app ID and live or test environment")
+    }
+    return { key: "shortify.opens.v1:" + [this.#origin, appId, platform, environment].map(encodeURIComponent).join(":"),
+      test: environment === "test" }
+  }
+
+  async send<T>(method: string, path: string, options: CreateOptions = {}, body?: object, query?: object, expectedStatus?: number): Promise<Result<T>> {
     const url = new URL(this.#origin + "/v1/" + path)
     for (const [name, value] of Object.entries(query ?? {})) {
       if (value != null) url.searchParams.set(name, String(value))
@@ -100,6 +110,7 @@ export class Transport {
         throw new ShortifyError(error.code, error.message, response.status, requestId, retry, error.details)
       }
       if (!requestId || envelope.data == null || typeof envelope.data !== "object") throw malformed()
+      if (expectedStatus && response.status !== expectedStatus) throw malformed()
       return { ...envelope, requestId }
     } catch (error) {
       if (error instanceof ShortifyError) throw error

@@ -54,3 +54,7 @@ let receipt = try await links.track(
 - Catch `ShortifyError` for `code`, `status`, `requestId`, `retryAfter` and `details`. Ignore cancelled work when a new link arrives. `JSONValue` preserves nested objects, arrays, booleans, integers, numbers and nulls.
 
 See [attribution and consent](../docs/attribution.md) and [test instructions](../docs/testing.md) in the source checkout.
+
+## App opens
+
+The [mobile analytics pilot](../docs/mobile-analytics.md) adds an opt-in controller to the native deep-link client. Use a matching source build and an enabled app. Updating the library alone sends no opens.

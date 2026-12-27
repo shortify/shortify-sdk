@@ -26,5 +26,9 @@
             android:layout_marginTop="24dp" android:padding="20dp" android:textSize="18sp"
             android:visibility="gone" android:accessibilityLiveRegion="polite"
             android:background="#EDF8F1" android:textColor="#12452D" />
+        <Button android:id="@+id/allow_opens" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:layout_marginTop="16dp" android:visibility="gone" android:text="@string/allow_opens" android:textAllCaps="false" />
+        <Button android:id="@+id/clear_opens" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:visibility="gone" android:text="@string/clear_opens" android:textAllCaps="false" />
     </LinearLayout>
 </ScrollView>

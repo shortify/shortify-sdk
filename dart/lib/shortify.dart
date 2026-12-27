@@ -4,7 +4,9 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
+part 'src/app_analytics.dart';
 part 'src/models.dart';
 part 'src/http.dart';
 
@@ -72,6 +74,33 @@ final class ShortLinks extends LinkClient {
 
 /// For links belonging to a single registered app. Supply its App API Key.
 final class DeepLinks extends LinkClient {
+  final _controllers = <String, AppAnalytics>{};
+
+  /// Dormant until enabled. Use one storage owner per app and environment.
+  AppAnalytics appAnalytics({
+    required String appId,
+    required AppAnalyticsStorage storage,
+    String? appVersion,
+    int? osMajor,
+    DateTime Function()? clock,
+    void Function(AnalyticsIssue)? onIssue,
+  }) =>
+      _controllers.putIfAbsent(
+          appId,
+          () => AppAnalytics._(
+                _http,
+                appId,
+                storage,
+                appVersion,
+                osMajor,
+                clock ?? DateTime.now,
+                onIssue,
+              ));
+
+  Future<Response<AppEventsReceipt>> recordAppEvents(AppEventsRequest batch) =>
+      _http.send('app-events', batch._fields, AppEventsReceipt._,
+          expectedStatus: 202);
+
   DeepLinks(String appKey, {ShortifyConfig config = const ShortifyConfig()})
       : super._(_Transport(appKey, config, deep: true));
 

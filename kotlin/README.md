@@ -91,3 +91,7 @@ suspend fun createOffer(jobId: String): String {
 - `api.track(CustomerEvent("purchase", linkId = id, eventId = orderId))` and `api.publish(events)` send product events.
 
 Pass `ShortifyConfig(baseUrl = origin, environment = "live", timeoutMillis = 10_000)` as the second constructor argument when needed. Catch `ShortifyException` for `code`, `status`, `requestId`, `retryAfter` and `details`. Let coroutine cancellation propagate. See [HTTP behavior](../docs/api.md) and [one-time redemption](../docs/attribution.md).
+
+## App opens
+
+The [mobile analytics pilot](../docs/mobile-analytics.md) adds an opt-in controller to the native deep-link client. Use a matching source build and an enabled app. Updating the library alone sends no opens.

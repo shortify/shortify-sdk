@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { createRequire } from "node:module"
 import test from "node:test"
+import "./app-analytics.test.mjs"
 import { Shortify, ShortifyError } from "@shortify/sdk"
 import { shortLinks } from "@shortify/sdk/browser"
 import { deepLinks, shortLinks as nativeShort } from "@shortify/sdk/native"
@@ -77,6 +78,11 @@ test("browser and both mobile platforms, no background calls", async () => {
     await app.handleLink(url + "?private=value#private", "go.example.com")
     assert.equal((await app.firstOpen({ attributionId: "attr_1" })).data.deferredDeepLink.key, "offer")
     assert.equal((await app.deferred({ attributionId: "attr_1" })).data.matched, false)
+    const batch = { schemaVersion: 1, appId: "app_1", installationId: "d184a1c1-44c6-4fa9-b780-27c9820cc28f",
+      events: [{ type: "app_open", sequence: 1, occurredAt: new Date().toISOString(), initialRun: "unknown" }] }
+    assert.deepEqual((await app.recordAppEvents(batch)).data.accepted, [{ sequence: 1, status: "queued" }])
+    assert.equal(browser.appAnalytics, undefined)
+    assert.equal(nativeShort("pk_live_test", { ...options, platform }).recordAppEvents, undefined)
   }
 })
 

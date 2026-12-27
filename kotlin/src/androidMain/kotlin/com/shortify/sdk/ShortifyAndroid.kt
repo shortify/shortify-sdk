@@ -1,6 +1,7 @@
 package com.shortify.sdk
 
 import android.content.Context
+import android.app.Application
 import android.content.Intent
 import java.util.concurrent.CompletableFuture
 import kotlinx.coroutines.*
@@ -48,6 +49,8 @@ open class AsyncLinks internal constructor(private val client: LinkClient) : Aut
 }
 
 class AsyncDeepLinks internal constructor(private val deep: DeepLinks) : AsyncLinks(deep) {
+    fun appAnalytics(application: Application, appId: String) = deep.appAnalytics(application, appId)
+    fun recordAppEvents(batch: AppEventsRequest) = scope.future { deep.recordAppEvents(batch) }
     fun resolveKey(key: String) = scope.future { deep.resolveKey(key) }
     @JvmOverloads
     fun clickKey(key: String, context: ClickContext = ClickContext()) = scope.future { deep.clickKey(key, context) }

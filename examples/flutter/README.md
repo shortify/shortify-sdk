@@ -13,6 +13,8 @@ A Flutter app using `shortify` from pub.dev. See [Link lab setup and attribution
 Use Flutter 3.50.4 with Dart 3.14.4 or a compatible newer release. For Android install JDK 21, SDK platforms 35, 36 and 37.0, and NDK 28.2.13676358. For iOS use Xcode and the Runner workspace. Run these commands from this directory after editing the configuration.
 
 ```sh
+# Use the pilot SDK from this checkout while it is unreleased.
+printf 'dependency_overrides:\n  shortify:\n    path: ../../dart\n' > pubspec_overrides.yaml
 flutter pub get
 flutter analyze
 flutter test
@@ -27,3 +29,7 @@ For a routing check without host association, run `xcrun simctl openurl booted s
 ## Google Play Install Referrer
 
 Follow the [internal testing setup](../mobile.md#google-play-deferred-installs) before building. After consent, enable `testAnalytics` in [lib/config.dart](lib/config.dart) and leave both click fields empty. [MainActivity.kt](android/app/src/main/kotlin/com/shortify/samples/link_lab/MainActivity.kt) returns the validated ID over the `shortify/play` method channel. [restore](lib/links.dart) passes `Attribution.id(id)` to `firstOpen` on an eligible Android launch without a URL. A missing referrer skips attribution.
+
+## Test foreground opens
+
+Set `analyticsAppId` and the App API Key in [lib/config.dart](lib/config.dart) for an enabled [pilot app](../../docs/mobile-analytics.md). Leave the ID empty to hide the controls. This opt-in is separate from `testAnalytics`, which controls link attribution. Allow test opens, background the whole app, return and stop collection. Verify two Test opens and one first seen with unknown history. Clear saved opens to remove any local queue without granting permission.

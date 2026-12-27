@@ -129,3 +129,7 @@ adb shell am start -W -a android.intent.action.VIEW \
 Confirm the host is verified, then test a cold start, a warm start, an invalid host and an expired link. Test an actual Play install through the configured store fallback and confirm a single matched route. Test a second launch and an organic install as well.
 
 See Android's [App Links setup](https://developer.android.com/training/app-links/add-applinks), [verification commands](https://developer.android.com/training/app-links/verify-applinks), [deep-link safety guidance](https://developer.android.com/privacy-and-security/risks/unsafe-use-of-deeplinks) and [Play Install Referrer library](https://developer.android.com/google/play/installreferrer/library).
+
+## App traffic
+
+See [mobile app analytics](mobile-analytics.md) for the opt-in pilot. App opens are independent of first-open attribution. An existing app updating its SDK should use existing or unknown unless the host can establish its first launch.

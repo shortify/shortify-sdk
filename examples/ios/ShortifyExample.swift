@@ -3,16 +3,59 @@ import SwiftUI
 
 @main
 struct ShortifyExample: App {
+    @Environment(\.scenePhase) private var phase
+    @StateObject private var opens = TestOpens()
     // Configure these together with the Associated Domains entitlement.
     private let host = "go.example.com"
-    private let appKey = "pk_app_live_replace_me"
+    fileprivate static let appKey = "pk_app_live_replace_me"
+    fileprivate static let analyticsAppId = ""
 
     var body: some Scene {
         WindowGroup {
             LinkScreen(
                 host: host,
-                client: appKey.hasSuffix("_replace_me") ? nil : try? DeepLinks(appKey: appKey)
+                client: Self.appKey.hasSuffix("_replace_me") ? nil : try? DeepLinks(appKey: Self.appKey),
+                phase: phase,
+                opens: opens
             )
+        }
+        .onChange(of: phase) { opens.visibility($0) }
+    }
+}
+
+@MainActor
+private final class TestOpens: ObservableObject {
+    @Published var enabled = false
+    @Published var clearFailed = false
+    private var task: Task<Void, Never>?
+    private lazy var analytics = (try? DeepLinks(appKey: ShortifyExample.appKey, config: .init(environment: "test")))?
+        .appAnalytics(appId: ShortifyExample.analyticsAppId)
+
+    func visibility(_ phase: ScenePhase) {
+        guard enabled, let analytics, phase != .inactive else { return }
+        let prior = task
+        task = Task {
+            await prior?.value
+            if phase == .active { await analytics.foreground() }
+            if phase == .background { await analytics.background() }
+        }
+    }
+
+    func allow(_ phase: ScenePhase) {
+        guard let analytics else { return }
+        enabled = true
+        let prior = task
+        task = Task { await prior?.value; await analytics.enable() }
+        visibility(phase)
+    }
+
+    func clear() {
+        guard let analytics else { return }
+        enabled = false
+        let prior = task
+        task = Task {
+            await prior?.value
+            clearFailed = await !analytics.disableAndClear()
         }
     }
 }
@@ -29,6 +72,8 @@ private enum ScreenState {
 private struct LinkScreen: View {
     let host: String
     let client: DeepLinks?
+    let phase: ScenePhase
+    @ObservedObject var opens: TestOpens
     @State private var request: Request?
     @State private var state: ScreenState = .idle
 
@@ -60,6 +105,13 @@ private struct LinkScreen: View {
                     .accessibilityIdentifier("resolve")
                     .buttonStyle(.borderedProminent).controlSize(.large).tint(.indigo)
                     ResultView(state: state)
+                    if client != nil && !ShortifyExample.analyticsAppId.isEmpty {
+                        Button(opens.enabled ? "Test opens enabled" : "Share a random ID and app opens in Test") {
+                            opens.allow(phase)
+                        }.disabled(opens.enabled)
+                        Button("Stop and clear saved opens") { opens.clear() }
+                        if opens.clearFailed { Text("Could not clear saved opens") }
+                    }
                 }
                 .padding(24)
             }
@@ -113,5 +165,5 @@ private struct ResultView: View {
     }
 }
 
-#Preview("Offline") { LinkScreen(host: "go.example.com", client: nil) }
+#Preview("Offline") { LinkScreen(host: "go.example.com", client: nil, phase: .active, opens: TestOpens()) }
 #Preview("Product") { ResultView(state: .product("Green tea")).padding() }
