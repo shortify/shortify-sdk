@@ -1,6 +1,6 @@
 # Shortify SDKs
 
-Create a short URL on your server, resolve it in a browser or open a product directly in an Android or iOS app. The libraries in this directory cover all 25 Shortify v1 operations, including [opt-in mobile analytics](docs/mobile-analytics.md). Each package includes its own install instructions and tests.
+Create a short URL on your server, resolve it in a browser or open a product directly in an Android or iOS app. The libraries in this directory cover 25 Shortify v1 operations, including [opt-in mobile analytics](docs/mobile-analytics.md). Each package includes its own install instructions and tests.
 
 **Start here** · Choose a package below, then choose a key. Use the [release list](https://github.com/shortify/shortify-sdk/releases) to confirm availability. Until your package appears on its registry, [build from source](docs/testing.md). A commit on `main` does not publish any packages.
 
@@ -27,6 +27,8 @@ Create a short URL on your server, resolve it in a browser or open a product dir
 | .NET 8+ | [.NET](dotnet/README.md) | Async server operations with cancellation tokens |
 | PHP 8.2+ | [PHP](php/README.md) | Server operations with cURL |
 | Ruby 2.6+ | [Ruby](ruby/README.md) | Server operations with Net::HTTP |
+
+The five [campaign operations](https://shortify.com/docs/reference/campaigns) use a dedicated campaign key through the HTTP API.
 
 ## Pick the right key
 
@@ -75,7 +77,7 @@ For someone who installs the app after clicking, use the [attribution guide](doc
 
 ## Reference and development
 
-- [Backend and API reference](docs/api.md) maps all 25 candidate operations to paths, parameters, response envelopes, errors and retry rules.
+- [Backend and API reference](docs/api.md) maps the 25 SDK operations to paths, parameters, response envelopes, errors and retry rules.
 - [Mobile attribution and event guidelines](docs/attribution.md) explain consent, deduplication, explicit identifiers and one-time redemption.
 - [Testing and packaging](docs/testing.md) covers local builds, the contract suite and mobile examples.
 - [Contributing](CONTRIBUTING.md) and [release instructions](docs/releases.md) describe validation and distribution.

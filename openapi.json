@@ -4,7 +4,7 @@
     "title": "Shortify API",
     "version": "1.0.0",
     "summary": "Customer-facing Shortify v1 Server and Client APIs.",
-    "description": "Shortify uses three scoped credentials in the api-key header: a Server API Key for link creation, management, and analytics, a Short-link Client Key for short-link client routes, and an app-bound App API Key for native deep-link client routes."
+    "description": "The SDKs use the Server API Key, Short-link Client Key and App API Key. Dedicated campaign keys are used separately through the HTTP API."
   },
   "servers": [
     {
