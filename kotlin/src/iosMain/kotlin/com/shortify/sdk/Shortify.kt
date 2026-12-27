@@ -55,9 +55,14 @@ class IosShortify internal constructor(internal val owner: AutomaticAnalytics) :
 
 private fun observeVisibility(changed: (Boolean) -> Unit): () -> Unit {
     val center = NSNotificationCenter.defaultCenter
-    val application = UIApplication.sharedApplication
     fun update(excluding: UIScene? = null) {
-        val scenes = application.connectedScenes.filterIsInstance<UIScene>().filterNot { it == excluding }
+        // SwiftUI can construct its App before UIApplicationMain. UIKit declares
+        // the singleton non-null, but it can still be nil during that interval.
+        // Resolve it again on each notification instead of keeping a nil receiver.
+        val current: UIApplication? = UIApplication.sharedApplication
+        val application = current ?: return
+        val connected: Set<*>? = application.connectedScenes
+        val scenes = connected?.filterIsInstance<UIScene>()?.filterNot { it == excluding } ?: return
         when {
             scenes.isEmpty() && excluding == null -> when (application.applicationState) {
                 UIApplicationState.UIApplicationStateActive -> changed(true)

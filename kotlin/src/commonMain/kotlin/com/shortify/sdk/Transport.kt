@@ -120,7 +120,7 @@ internal class Transport(
                 accept(ContentType.Application.Json)
                 header("api-key", key)
                 header("x-shortify-sdk-name", "shortify-kotlin")
-                header("x-shortify-sdk-version", "0.2.0")
+                header("x-shortify-sdk-version", "0.2.1")
                 if (platform != null) {
                     header("x-shortify-platform", platform)
                     header("x-shortify-environment", config.environment)

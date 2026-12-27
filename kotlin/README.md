@@ -19,14 +19,14 @@ In a Kotlin Multiplatform module, add
 ```kotlin
 kotlin {
     sourceSets.commonMain.dependencies {
-        implementation("com.shortify:shortify:0.2.0")
+        implementation("com.shortify:shortify:0.2.1")
     }
 }
 ```
 
 Use the [local build instructions](../docs/testing.md) to try a checkout.
 
-For a single Android or JVM module use `dependencies { implementation("com.shortify:shortify:0.2.0") }`. Android requires API 24+, Java 17 bytecode and a compatible Kotlin compiler. This build uses Kotlin 2.5.0 and AGP 9.5.3. If AGP's built-in compiler reports incompatible Kotlin metadata, align its classpath using `kotlin("android") version "2.5.0" apply false` as shown in the [sample build](../examples/android/build.gradle.kts). iOS targets are `iosArm64` and `iosSimulatorArm64`. Ktor uses OkHttp on Android/JVM and Darwin on iOS.
+For a single Android or JVM module use `dependencies { implementation("com.shortify:shortify:0.2.1") }`. Android requires API 24+, Java 17 bytecode and a compatible Kotlin compiler. This build uses Kotlin 2.5.0 and AGP 9.5.3. If AGP's built-in compiler reports incompatible Kotlin metadata, align its classpath using `kotlin("android") version "2.5.0" apply false` as shown in the [sample build](../examples/android/build.gradle.kts). iOS targets are `iosArm64` and `iosSimulatorArm64`. Ktor uses OkHttp on Android/JVM and Darwin on iOS.
 
 ## Shared mobile code
 

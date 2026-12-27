@@ -11,7 +11,7 @@ For an offline build, download the Swift source ZIP and its checksum from the [r
 In Package.swift, add the dependency to the package and then link the product to the target.
 
 ```swift
-.package(url: "https://github.com/shortify/shortify-sdk.git", from: "0.2.0")
+.package(url: "https://github.com/shortify/shortify-sdk.git", from: "0.2.1")
 ```
 
 ```swift

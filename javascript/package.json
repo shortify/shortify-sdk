@@ -1,6 +1,6 @@
 {
   "name": "@shortify/sdk",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Shortify v1 for TypeScript and JavaScript on servers, web and native apps",
   "type": "module",
   "sideEffects": false,

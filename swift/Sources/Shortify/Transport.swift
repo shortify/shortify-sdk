@@ -110,7 +110,7 @@ final class Transport: Sendable {
         request.setValue("ios", forHTTPHeaderField: "x-shortify-platform")
         request.setValue(environment, forHTTPHeaderField: "x-shortify-environment")
         request.setValue("shortify-swift", forHTTPHeaderField: "x-shortify-sdk-name")
-        request.setValue("0.2.0", forHTTPHeaderField: "x-shortify-sdk-version")
+        request.setValue("0.2.1", forHTTPHeaderField: "x-shortify-sdk-version")
         request.httpBody = try JSONEncoder().encode(body)
 
         let result: (Data, URLResponse)

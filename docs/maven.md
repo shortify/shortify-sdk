@@ -26,7 +26,7 @@ Choose one dependency for the consumer module in `build.gradle.kts`.
 ```kotlin
 kotlin {
     sourceSets.commonMain.dependencies {
-        implementation("com.shortify:shortify:0.2.0")
+        implementation("com.shortify:shortify:0.2.1")
     }
 }
 ```
@@ -37,7 +37,7 @@ Gradle selects the matching Android, JVM, iOS device or Apple silicon simulator 
 
 ```kotlin
 dependencies {
-    implementation("com.shortify:shortify:0.2.0")
+    implementation("com.shortify:shortify:0.2.1")
 }
 ```
 
@@ -47,7 +47,7 @@ This works in Android apps written in Kotlin or Java. Start with the [Android sa
 
 ```kotlin
 dependencies {
-    implementation("com.shortify:shortify-java:0.2.0")
+    implementation("com.shortify:shortify-java:0.2.1")
 }
 ```
 
@@ -70,7 +70,7 @@ In your backend's `pom.xml`, merge the repository and dependency into the corres
   <dependency>
     <groupId>com.shortify</groupId>
     <artifactId>shortify-java</artifactId>
-    <version>0.2.0</version>
+    <version>0.2.1</version>
   </dependency>
 </dependencies>
 ```

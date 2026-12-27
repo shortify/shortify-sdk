@@ -7,7 +7,7 @@ A synchronous Java 17+ backend client with Java HTTP and Gson. For an Android Ja
 In Gradle, [configure the Shortify repository](../docs/maven.md#gradle) in settings, then add this dependency to your backend.
 
 ```kotlin
-dependencies { implementation("com.shortify:shortify-java:0.2.0") }
+dependencies { implementation("com.shortify:shortify-java:0.2.1") }
 ```
 
 With Maven, add this repository to `<repositories>` in `pom.xml`.
@@ -27,7 +27,7 @@ Then add this entry to `<dependencies>`. See [the complete Maven example](../doc
 <dependency>
   <groupId>com.shortify</groupId>
   <artifactId>shortify-java</artifactId>
-  <version>0.2.0</version>
+  <version>0.2.1</version>
 </dependency>
 ```
 

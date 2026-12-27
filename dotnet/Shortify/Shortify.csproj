@@ -6,7 +6,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <PathMap>$(MSBuildProjectDirectory)=/_/Shortify</PathMap>
     <PackageId>Shortify.Sdk</PackageId>
-    <Version>0.2.0</Version>
+    <Version>0.2.1</Version>
     <Authors>Shortify</Authors>
     <Description>Async Shortify v1 API client for .NET backends</Description>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>

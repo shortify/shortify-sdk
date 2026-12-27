@@ -86,7 +86,7 @@ class Transport:
             "api-key": self._key,
             "Accept": "application/json",
             "x-shortify-sdk-name": "shortify-python",
-            "x-shortify-sdk-version": "0.2.0",
+            "x-shortify-sdk-version": "0.2.1",
         }
         if idempotency_key is not None:
             if not re.fullmatch(r"[!-~]{1,255}", idempotency_key):
