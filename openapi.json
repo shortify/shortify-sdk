@@ -3079,7 +3079,7 @@
           }
         ],
         "summary": "Record foreground opens for one opted-in installation",
-        "description": "Pilot only. No link is required. Limit 32 KiB. Retry the same sequence with its original fields. Live accepts seven days of offline opens and Test accepts 24 hours.",
+        "description": "The workspace owner must enable collection and the app must obtain user consent. No link is required. Limit 32 KiB. Retry the same sequence with its original fields. Live accepts seven days of offline opens and Test accepts 24 hours.",
         "parameters": [
           {
             "name": "x-shortify-environment",

@@ -2,7 +2,7 @@
 
 Gem::Specification.new do |spec|
   spec.name = "shortify-sdk"
-  spec.version = "0.1.0"
+  spec.version = "0.2.0"
   spec.summary = "Shortify v1 server client for Ruby"
   spec.authors = ["Shortify"]
   spec.homepage = "https://shortify.com"

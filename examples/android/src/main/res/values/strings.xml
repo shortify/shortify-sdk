@@ -5,7 +5,8 @@
     <string name="analytics_app_id" translatable="false"></string>
     <string name="allow_opens">Share a random ID and app opens in Test</string>
     <string name="clear_opens">Stop and clear saved opens</string>
-    <string name="opens_enabled">Test opens enabled</string>
+    <string name="retry_opens">Retry delivery</string>
+    <string name="delivery">Delivery · %1$s\nLast accepted sequence · %2$s</string>
     <string name="opens_failed">Could not clear saved opens</string>
     <string name="offline">Offline example</string>
     <string name="live">App Links</string>

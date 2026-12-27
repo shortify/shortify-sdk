@@ -2,16 +2,44 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:app_links/app_links.dart';
-import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shortify/shortify.dart';
+import 'package:shortify_flutter/shortify_flutter.dart';
 
 import 'config.dart';
 import 'links.dart';
 
-void main() {
+const permissionKey = 'opens-test-$analyticsAppId';
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const MaterialApp(debugShowCheckedModeBanner: false, home: Lab()));
+  MobileSdk? sdk;
+  var consent = Consent.unknown;
+  if (analyticsAppId.isNotEmpty && !appKey.endsWith('_replace_me')) {
+    try {
+      final saved = await SharedPreferencesAsync().getString(permissionKey);
+      if (saved == 'granted') consent = Consent.granted;
+      if (saved == 'denied') consent = Consent.denied;
+    } catch (_) {
+      /* Wait for a decision. Preserve any offline queue. */
+    }
+    sdk = Shortify.initialize(
+      appId: analyticsAppId,
+      appKey: appKey,
+      config: const ShortifyConfig(environment: 'test'),
+      analytics: AnalyticsOptions(
+        autoTrackOpens: true,
+        consent: consent,
+        initialRun: InitialRun.unknown,
+      ),
+    );
+  }
+  runApp(
+    MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Lab(sdk: sdk, consent: consent),
+    ),
+  );
 }
 
 const ink = Color(0xff103e33);
@@ -29,67 +57,44 @@ const value = TextStyle(
 );
 
 class Lab extends StatefulWidget {
-  const Lab({super.key});
+  final MobileSdk? sdk;
+  final Consent consent;
+  const Lab({super.key, this.sdk, this.consent = Consent.unknown});
   @override
   State<Lab> createState() => _LabState();
 }
 
 class _LabState extends State<Lab> {
-  AppAnalytics? opens;
-  AppLifecycleListener? lifecycle;
-  bool collecting = false;
+  StreamSubscription<AnalyticsStatus>? observation;
+  late bool collecting;
   bool updating = false;
 
   Future<void> setCollection(bool allowed) async {
-    if (updating || analyticsAppId.isEmpty) return;
+    final sdk = widget.sdk;
+    if (updating || sdk == null) return;
     setState(() => updating = true);
     try {
-      final analytics = opens ??=
-          DeepLinks(
-            appKey,
-            config: const ShortifyConfig(environment: 'test'),
-          ).appAnalytics(
-            appId: analyticsAppId,
-            storage: AppAnalyticsFileStorage(() async {
-              final path = await const MethodChannel('shortify/play')
-                  .invokeMethod<String>('analyticsDirectory');
-              if (path == null || path.isEmpty) {
-                throw StateError('Missing private directory');
-              }
-              return Directory(path);
-            }),
-            onIssue: (issue) {
-              if (mounted) {
-                setState(() => state.warning = 'App analytics · ${issue.name}');
-              }
-            },
-          );
-      lifecycle?.dispose();
-      lifecycle = null;
+      final preferences = SharedPreferencesAsync();
       if (allowed) {
-        // This example cannot prove an install, so the default is unknown.
-        await analytics.enable();
-        if (!mounted) return;
-        void changed(AppLifecycleState phase) {
-          if (phase == AppLifecycleState.resumed) {
-            unawaited(analytics.foreground());
-          }
-          if (phase == AppLifecycleState.hidden ||
-              phase == AppLifecycleState.paused) {
-            unawaited(analytics.background());
-          }
+        if (sdk.status.state == AnalyticsState.clearFailed) {
+          throw StateError('Clear pending');
         }
-
-        lifecycle = AppLifecycleListener(onStateChange: changed);
-        final phase = WidgetsBinding.instance.lifecycleState;
-        if (phase != null) changed(phase);
+        await preferences.setString(permissionKey, 'granted');
+        if (!await sdk.setConsent(Consent.granted)) {
+          throw StateError('Grant failed');
+        }
+        collecting = true;
       } else {
-        await analytics.disableAndClear();
+        collecting = false;
+        final cleared = sdk.setConsent(Consent.denied);
+        await preferences.setString(permissionKey, 'denied');
+        if (!await cleared) throw StateError('Clear failed');
       }
-      if (mounted) setState(() => collecting = allowed);
     } catch (_) {
       if (mounted) {
-        setState(() => state.warning = 'Could not change app analytics');
+        setState(
+          () => state.warning = 'Could not save permission or clear storage. Retry before enabling.',
+        );
       }
     } finally {
       if (mounted) setState(() => updating = false);
@@ -102,6 +107,10 @@ class _LabState extends State<Lab> {
   @override
   void initState() {
     super.initState();
+    collecting = widget.consent == Consent.granted;
+    observation = widget.sdk?.changes.listen((_) {
+      if (mounted) setState(() {});
+    });
     queue = checkHandoff();
     // This stream delivers both launch and foreground links.
     links = AppLinks().stringLinkStream.listen(
@@ -136,8 +145,7 @@ class _LabState extends State<Lab> {
 
   @override
   void dispose() {
-    lifecycle?.dispose();
-    unawaited(opens?.background());
+    unawaited(observation?.cancel());
     links.cancel();
     super.dispose();
   }
@@ -305,15 +313,26 @@ class _LabState extends State<Lab> {
                   : 'Link analytics are off.',
               style: const TextStyle(color: Color(0xff456055), height: 1.5),
             ),
-            if (analyticsAppId.isNotEmpty &&
-                !appKey.endsWith('_replace_me')) ...[
+            if (widget.sdk case final sdk?) ...[
               const SizedBox(height: 12),
               Text('App opens · Test', style: value),
               const Text(
                 'Share a random installation ID and foreground opens for this test. Stop to clear the local queue.',
               ),
+              Text('Delivery · ${sdk.status.state.name}'),
+              Text(
+                'Last accepted sequence · ${sdk.status.lastAcceptedSequence ?? '—'}',
+              ),
+              if (collecting)
+                TextButton(
+                  onPressed: updating ? null : sdk.retry,
+                  child: const Text('Retry delivery'),
+                ),
               TextButton(
-                onPressed: updating ? null : () => setCollection(!collecting),
+                onPressed:
+                    updating || sdk.status.state == AnalyticsState.clearFailed
+                    ? null
+                    : () => setCollection(!collecting),
                 child: Text(collecting ? 'Stop and clear' : 'Allow test opens'),
               ),
               if (!collecting)

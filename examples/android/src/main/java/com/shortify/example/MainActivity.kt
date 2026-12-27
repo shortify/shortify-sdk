@@ -10,7 +10,11 @@ import android.widget.Button
 import android.widget.TextView
 import com.shortify.sdk.DeepLinks
 import com.shortify.sdk.ShortifyConfig
-import com.shortify.sdk.appAnalytics
+import com.shortify.sdk.Shortify
+import com.shortify.sdk.Consent
+import com.shortify.sdk.AnalyticsOptions
+import com.shortify.sdk.AnalyticsState
+import com.shortify.sdk.AndroidAppAnalytics
 import com.shortify.sdk.ShortifyException
 import com.shortify.sdk.handleIntent
 import kotlinx.coroutines.*
@@ -18,18 +22,33 @@ import kotlinx.serialization.json.*
 
 // The test observer belongs to the process. Rotation never creates another writer.
 class SampleApplication : Application() {
-    var collecting = false
-    val opens by lazy {
+    private val settings by lazy { getSharedPreferences("sample", MODE_PRIVATE) }
+    private val permissionKey get() = "opens-test-" + getString(R.string.analytics_app_id)
+    var consent: Consent
+        get() = when (settings.getString(permissionKey, null)) {
+            "GRANTED" -> Consent.GRANTED
+            "DENIED" -> Consent.DENIED
+            else -> Consent.UNKNOWN
+        }
+        set(value) { settings.edit().putString(permissionKey, value.name).apply() }
+    var opens: AndroidAppAnalytics? = null
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
         val id = getString(R.string.analytics_app_id)
         val key = getString(R.string.app_key)
-        if (id.isBlank() || key.endsWith("_replace_me")) null else
-            DeepLinks(key, ShortifyConfig(environment = "test")).appAnalytics(this, id)
+        if (id.isBlank() || key.endsWith("_replace_me")) return
+        // This app lacks trusted first-launch evidence. Leave initialRun unknown.
+        opens = Shortify.initialize(this, id, key, ShortifyConfig(environment = "test"),
+            AnalyticsOptions(autoTrackOpens = true, consent = consent))
     }
 }
 
 class MainActivity : Activity() {
     private val scope = MainScope()
     private var lookup: Job? = null
+    private var observation: AutoCloseable? = null
     private val links by lazy {
         getString(R.string.app_key).takeUnless { it.endsWith("_replace_me") }?.let { DeepLinks(it) }
     }
@@ -45,21 +64,28 @@ class MainActivity : Activity() {
             val clear = findViewById<Button>(R.id.clear_opens)
             allow.visibility = View.VISIBLE
             clear.visibility = View.VISIBLE
-            fun refresh() {
-                allow.isEnabled = !sample.collecting
-                allow.setText(if (sample.collecting) R.string.opens_enabled else R.string.allow_opens)
+            val delivery = findViewById<TextView>(R.id.delivery)
+            delivery.visibility = View.VISIBLE
+            observation = analytics.observeStatus { status ->
+                val allowed = sample.consent == Consent.GRANTED
+                allow.isEnabled = status.state != AnalyticsState.CLEAR_FAILED
+                allow.setText(if (allowed) R.string.retry_opens else R.string.allow_opens)
+                delivery.text = getString(R.string.delivery, status.state.name.lowercase().replace('_', ' '),
+                    status.lastAcceptedSequence?.toString() ?: "—")
             }
-            refresh()
             allow.setOnClickListener {
-                analytics.enable() // No reliable launch history in the sample.
-                sample.collecting = true
-                refresh()
+                if (sample.consent == Consent.GRANTED) analytics.retry()
+                else {
+                    sample.consent = Consent.GRANTED
+                    analytics.setConsent(Consent.GRANTED)
+                }
             }
             clear.setOnClickListener {
-                sample.collecting = false
-                analytics.disableAndClear().whenComplete { ok, _ ->
+                sample.consent = Consent.DENIED
+                allow.isEnabled = false
+                analytics.setConsent(Consent.DENIED).whenComplete { ok, _ ->
                     runOnUiThread {
-                        refresh()
+                        allow.isEnabled = ok == true
                         clear.setText(if (ok == true) R.string.clear_opens else R.string.opens_failed)
                     }
                 }
@@ -110,6 +136,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        observation?.close()
         scope.cancel()
         links?.close()
         super.onDestroy()

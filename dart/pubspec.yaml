@@ -1,6 +1,6 @@
 name: shortify
 description: Shortify native client for Android and iOS apps built with Flutter.
-version: 0.1.0
+version: 0.2.0
 homepage: https://shortify.com
 repository: https://github.com/shortify/shortify-sdk/tree/main/dart
 issue_tracker: https://github.com/shortify/shortify-sdk/issues

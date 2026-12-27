@@ -15,4 +15,6 @@ The sample uses `onOpenURL` and cancels a pending resolution when a newer link a
 
 ## Test foreground opens
 
-Configure the app key and `analyticsAppId` in [ShortifyExample.swift](ShortifyExample.swift) for a [pilot app](../../docs/mobile-analytics.md). Leave the ID blank to hide the controls. Allow Test opens, background and return, then stop and clear. The app uses a separate Test client and reports unknown initial history.
+Configure the app key and `analyticsAppId` in [ShortifyExample.swift](ShortifyExample.swift) for an enabled [test app](../../docs/mobile-analytics.md). Leave the ID blank to hide the controls. Allow Test opens, background and return, then stop and clear. The app uses a separate Test client and reports unknown initial history.
+
+Automatic tracking starts in the app's `TestOpens` owner with the saved consent choice. No manual foreground or install event is needed. The delivery state and last accepted sequence show server progress. Restart while permission is granted to confirm the sequence advances. After withdrawal, restart again and confirm there is no upload. Previous receipts remain on the server.

@@ -44,7 +44,7 @@ public sealed class ShortifyClient : IDisposable
         };
         http.DefaultRequestHeaders.Add("api-key", serverKey);
         http.DefaultRequestHeaders.Add("X-Shortify-Sdk-Name", "shortify-dotnet");
-        http.DefaultRequestHeaders.Add("X-Shortify-Sdk-Version", "0.1.0");
+        http.DefaultRequestHeaders.Add("X-Shortify-Sdk-Version", "0.2.0");
         http.DefaultRequestHeaders.Add("Accept", "application/json");
         Links = new(this, "links");
         DeepLinks = new(this, "deep-links");

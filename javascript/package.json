@@ -1,6 +1,6 @@
 {
   "name": "@shortify/sdk",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shortify v1 for TypeScript and JavaScript on servers, web and native apps",
   "type": "module",
   "sideEffects": false,
@@ -37,12 +37,26 @@
         "types": "./dist/cjs/native.d.ts",
         "default": "./dist/cjs/native.js"
       }
+    },
+    "./react-native": {
+      "import": {
+        "types": "./dist/esm/react-native.d.ts",
+        "default": "./dist/esm/react-native.js"
+      },
+      "require": {
+        "types": "./dist/cjs/react-native.d.ts",
+        "default": "./dist/cjs/react-native.js"
+      }
     }
   },
   "files": [
     "dist",
     "LICENSE",
-    "README.md"
+    "README.md",
+    "android/build.gradle",
+    "android/src",
+    "ios",
+    "ShortifyOpens.podspec"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json && tsc -p tsconfig.json --module CommonJS --moduleResolution Node --outDir dist/cjs && node -e \"require('node:fs').writeFileSync('dist/cjs/package.json',JSON.stringify({type:'commonjs'}))\"",

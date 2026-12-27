@@ -13,9 +13,15 @@ dependencies:
   material_ui: ^1.1.0
 
   cupertino_icons: ^1.0.8
-  shortify: 0.1.0
+  shortify_flutter:
+    path: ../../flutter
   app_links: ^7.2.2
   shared_preferences: ^2.5.6
+
+# Exercise both local candidates from this checkout.
+dependency_overrides:
+  shortify:
+    path: ../../dart
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,7 @@
 package com.shortify.sdk
 
 import kotlinx.serialization.json.*
+import kotlin.concurrent.atomics.AtomicBoolean
 import kotlin.concurrent.atomics.AtomicReference
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 
@@ -65,23 +66,27 @@ class DeepLinks internal constructor(http: Transport) : LinkClient(http) {
     constructor(appKey: String, config: ShortifyConfig = ShortifyConfig()) :
         this(Transport(Scope.APP, appKey, config))
 
-    private val analytics = AtomicReference<Pair<String, AutoCloseable>?>(null)
+    private val binding = AtomicReference<String?>(null)
+    private val closed = AtomicBoolean(false)
 
-    internal inline fun <reified T : AutoCloseable> controller(id: String, create: () -> T): T {
-        if (analytics.load() == null) {
-            val candidate = create()
-            if (!analytics.compareAndSet(null, id to candidate)) candidate.close()
-        }
-        val (bound, value) = checkNotNull(analytics.load())
-        require(bound == id && value is T) { "Use one analytics mode and app per DeepLinks client" }
-        return value
+    internal inline fun <reified T : AutoCloseable> controller(
+        id: String, storage: Any, crossinline create: (release: () -> Unit) -> T,
+    ): T {
+        check(!closed.load()) { "DeepLinks is closed" }
+        val key = http.analyticsKey(id).first
+        require(binding.compareAndSet(null, key) || binding.load() == key) { "Use one analytics app per DeepLinks client" }
+        val owner = AnalyticsOwners.get(key, this, storage) { release -> create(release) }
+        require(owner is T) { "Use either manual or automatic app analytics for the app" }
+        return owner
     }
 
     /** No observer or storage access until the host enables measurement. */
     fun manualAppAnalytics(
         appId: String, storage: AppAnalyticsStorage, appVersion: String? = null, osMajor: Int? = null,
         onIssue: (AnalyticsIssue) -> Unit = {},
-    ) = controller(appId) { AppAnalytics(this, appId, storage, appVersion, osMajor, onIssue) }
+    ) = controller(appId, storage) { release ->
+        AppAnalytics(this, appId, storage, appVersion, osMajor, onIssue).also { it.release = release }
+    }
 
     suspend fun recordAppEvents(batch: AppEventsRequest): Response<AppEventsReceipt> {
         require(batch.events.size in 1..50)
@@ -96,7 +101,8 @@ class DeepLinks internal constructor(http: Transport) : LinkClient(http) {
     }
 
     override fun close() {
-        analytics.exchange(null)?.second?.close()
+        if (!closed.compareAndSet(false, true)) return
+        binding.load()?.let { AnalyticsOwners.closeIfOwner(it, this) }
         super.close()
     }
 

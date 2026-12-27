@@ -59,7 +59,7 @@ module Shortify
       http.max_retries = 0
       request = verb.new(target, {
         "api-key" => @key, "Accept" => "application/json",
-        "X-Shortify-Sdk-Name" => "shortify-ruby", "X-Shortify-Sdk-Version" => "0.1.0"
+        "X-Shortify-Sdk-Name" => "shortify-ruby", "X-Shortify-Sdk-Version" => "0.2.0"
       })
       if idempotency_key
         raise ArgumentError, "Invalid idempotency key" unless idempotency_key.match?(/\A[!-~]{1,255}\z/)

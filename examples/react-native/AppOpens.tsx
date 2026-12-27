@@ -1,79 +1,90 @@
+import 'react-native-url-polyfill/auto';
 import React, { useEffect, useState } from 'react';
-import {
-  AppState,
-  NativeModules,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
-import { deepLinks, type AppAnalytics } from '@shortify/sdk/native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { createAsyncStorage } from '@react-native-async-storage/async-storage';
+import { initialize, type AnalyticsStatus } from '@shortify/sdk/react-native';
 import { appKey, analyticsAppId } from './config.json';
 
-const platform = Platform.OS === 'ios' ? 'ios' : 'android';
-const links = deepLinks(appKey, {
-  platform,
-  environment: 'test',
-  fetch: (url, init) => {
-    const headers = new Headers(init?.headers);
-    if (platform === 'android') {
-      headers.set('User-Agent', 'ShortifyLinkLab/1.0 (Android; React Native)');
-    }
-    return fetch(url, { ...init, headers });
-  },
-});
+// The host owns permission. Keep it outside the SDK's resettable queue.
+const preferences = createAsyncStorage('linklab');
+const consentKey = 'opens-test-' + analyticsAppId;
+const sdk =
+  analyticsAppId && !appKey.endsWith('_replace_me')
+    ? initialize({
+        appKey,
+        appId: analyticsAppId,
+        environment: 'test',
+        analytics: {
+          autoTrackOpens: true,
+          consent: 'unknown',
+          initialRun: 'unknown',
+        },
+        fetch: (url, init) => {
+          const headers = new Headers(init?.headers);
+          if (Platform.OS === 'android')
+            headers.set(
+              'User-Agent',
+              'ShortifyLinkLab/1.0 (Android; React Native)',
+            );
+          return fetch(url, { ...init, headers });
+        },
+      })
+    : undefined;
 
-// Ignore temporary inactivity, notification shade changes and unresolved state.
-export function observe(analytics: AppAnalytics) {
-  function changed(state: string | null | undefined) {
-    if (state === 'active') analytics.foreground();
-    if (state === 'background') analytics.background();
-  }
-  const sub = AppState.addEventListener('change', changed);
-  changed(AppState.currentState);
-  return () => sub.remove();
+async function restore() {
+  if (!sdk) return false;
+  const decision = await preferences.getItem(consentKey);
+  if (decision === 'granted' || decision === 'denied')
+    await sdk.setConsent(decision);
+  return decision === 'granted';
 }
+const restored = restore().catch(() => false);
 
 export function AppOpens() {
   const [collecting, setCollecting] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, setSaving] = useState(true);
   const [message, setMessage] = useState('');
-  const [controller, setController] = useState<AppAnalytics>();
+  const [status, setStatus] = useState<AnalyticsStatus | undefined>(
+    sdk?.status,
+  );
   useEffect(() => {
-    if (!collecting || !controller) return;
-    return observe(controller);
-  }, [collecting, controller]);
+    let live = true;
+    const stop = sdk?.subscribe(setStatus);
+    restored.then(allowed => {
+      if (live) {
+        setCollecting(allowed);
+        setSaving(false);
+      }
+    });
+    return () => {
+      live = false;
+      stop?.();
+    };
+  }, []);
+  if (!sdk || !status) return null;
 
-  if (!analyticsAppId || appKey.endsWith('_replace_me')) return null;
   async function change(allow: boolean) {
-    if (saving) return;
+    if (saving || !sdk) return;
     setSaving(true);
     setMessage('');
     try {
-      const bridge =
-        platform === 'ios'
-          ? NativeModules.ShortifyOpens
-          : NativeModules.ShortifyPlay;
-      if (!bridge) throw Error('Missing native adapter');
-      const analytics = links.appAnalytics({
-        appId: analyticsAppId,
-        storage: {
-          // Obj-C resolve(nil) can cross the RN bridge as undefined.
-          // A rejected native read must still stop collection.
-          read: async key => (await bridge.read(key)) ?? null,
-          replace: (key, value) => bridge.replace(key, value),
-        },
-        randomUUID: () => bridge.randomUUID(),
-        onIssue: issue => setMessage('App analytics · ' + issue),
-      });
-      setController(analytics);
-      // The sample has no reliable install history. Leave initialRun unknown.
-      if (allow) await analytics.enable();
-      else await analytics.disableAndClear();
-      setCollecting(allow);
+      if (allow) {
+        if (sdk.status.state === 'clear_failed') throw Error();
+        await preferences.setItem(consentKey, 'granted');
+        setCollecting(true);
+        if (!(await sdk.setConsent('granted'))) throw Error();
+      } else {
+        setCollecting(false);
+        const [cleared] = await Promise.all([
+          sdk.setConsent('denied'),
+          preferences.setItem(consentKey, 'denied'),
+        ]);
+        if (!cleared) throw Error();
+      }
     } catch {
-      setMessage('Could not change app analytics');
+      setMessage(
+        'Could not save permission or clear storage. Retry before allowing opens.',
+      );
     } finally {
       setSaving(false);
     }
@@ -82,20 +93,33 @@ export function AppOpens() {
     <View style={s.card}>
       <Text style={s.title}>App opens · Test</Text>
       <Text style={s.body}>
-        Share a random installation ID and foreground opens for this test. Stop
-        to clear the local queue.
+        Share a random installation ID and foreground opens. Stop to clear the
+        local queue.
+      </Text>
+      <Text style={s.body}>Delivery · {status.state.replace(/_/g, ' ')}</Text>
+      <Text style={s.body}>
+        Last accepted sequence · {status.lastAcceptedSequence ?? '—'}
       </Text>
       <Pressable
         style={s.button}
         accessibilityRole="button"
-        disabled={saving}
+        disabled={saving || status.state === 'clear_failed'}
         onPress={() => change(!collecting)}
       >
         <Text style={s.action}>
           {collecting ? 'Stop and clear' : 'Allow test opens'}
         </Text>
       </Pressable>
-      {!collecting && (
+      {collecting ? (
+        <Pressable
+          style={s.secondary}
+          accessibilityRole="button"
+          disabled={saving}
+          onPress={() => sdk.retry()}
+        >
+          <Text style={s.action}>Retry delivery</Text>
+        </Pressable>
+      ) : (
         <Pressable
           style={s.secondary}
           accessibilityRole="button"

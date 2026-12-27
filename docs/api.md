@@ -34,14 +34,14 @@ Paths below are relative to `/v1`. The JavaScript names illustrate the mapping. 
 | POST | `/client/deep-links/click` | `app.click(reference, context)` |
 | POST | `/client/deep-links/events` | `app.track(name, context)` or `app.publish(events)` |
 | POST | `/client/deep-links/first-open` | `app.firstOpen(context)` |
-| POST | `/client/deep-links/app-events` | `app.recordAppEvents(batch)` · opt-in mobile analytics pilot |
+| POST | `/client/deep-links/app-events` | `app.recordAppEvents(batch)` · opt-in mobile analytics |
 | POST | `/client/deep-links/deferred` | `app.deferred(context)` |
 
 A short-link reference is a full short URL, a `linkId` or a `domain` and `key` pair. An app client may also use its own link `key`. A client resolve returns `data.link.linkId` while a server create returns `data.id`. A link ID is distinct from its human-facing path key. Client operations do not grant management or analytics read access.
 
-## Mobile analytics pilot
+## Mobile analytics
 
-The [mobile controller](mobile-analytics.md) handles app opens independently of deep-link attribution. Only supported native clients using the app's own App API Key can write them. Set `x-shortify-platform` to `android` or `ios` and `x-shortify-environment` to `test` or `live`. Use `application/json` with at most 32 KiB, a random installation UUID v4, schema version 1 and 1–50 opens.
+The [automatic integration](mobile-analytics.md) handles app opens independently of deep-link attribution. The workspace owner must enable the app and the user must grant consent. Only supported native clients using the app's own App API Key can write them. Set `x-shortify-platform` to `android` or `ios` and `x-shortify-environment` to `test` or `live`. Use `application/json` with at most 32 KiB, a random installation UUID v4, schema version 1 and 1–50 opens.
 
 ```json
 {

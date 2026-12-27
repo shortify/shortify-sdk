@@ -48,10 +48,12 @@ class IosAnalyticsStorage : AppAnalyticsStorage {
     }
 }
 
+internal val iosAnalyticsStorage = IosAnalyticsStorage()
+
 /** Forward aggregate active/background transitions from the iOS app. Ignore inactive. */
 @OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 fun DeepLinks.appAnalytics(appId: String): AppAnalytics = manualAppAnalytics(
-    appId, IosAnalyticsStorage(),
+    appId, iosAnalyticsStorage,
     NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String,
     NSProcessInfo.processInfo.operatingSystemVersion.useContents { majorVersion.toInt() },
 )

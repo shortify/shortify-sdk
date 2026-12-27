@@ -9,6 +9,12 @@
 RCT_EXPORT_MODULE()
 + (BOOL)requiresMainQueueSetup { return NO; }
 
+- (NSDictionary *)constantsToExport
+{
+  return @{ @"appVersion": [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"",
+            @"osMajor": @(NSProcessInfo.processInfo.operatingSystemVersion.majorVersion) };
+}
+
 RCT_EXPORT_METHOD(randomUUID:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject)
 {
   resolve(NSUUID.UUID.UUIDString.lowercaseString);

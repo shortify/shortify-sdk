@@ -1,6 +1,6 @@
 [package]
 name = "shortify"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Asynchronous Shortify v1 server SDK"
 readme = "README.md"

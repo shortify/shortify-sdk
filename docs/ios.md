@@ -71,4 +71,4 @@ See Apple's [Associated Domains guide](https://developer.apple.com/documentation
 
 ## App traffic
 
-See [mobile app analytics](mobile-analytics.md) for the opt-in pilot. App opens are independent of first-open attribution. An existing app updating its SDK should use existing or unknown unless the host can establish its first launch.
+For [automatic app opens](mobile-analytics.md#swift), call `try Shortify.initialize` on the main actor in the app delegate or SwiftUI app. Set `autoTrackOpens` and pass saved consent. No manual lifecycle calls are required. Apply later decisions with `setConsent`. App opens are independent of first-open attribution. Pass existing or unknown on upgrade unless you can establish a genuine first launch.

@@ -422,13 +422,19 @@ packages:
     source: hosted
     version: "2.4.1"
   shortify:
+    dependency: "direct overridden"
+    description:
+      path: "../../dart"
+      relative: true
+    source: path
+    version: "0.2.0"
+  shortify_flutter:
     dependency: "direct main"
     description:
-      name: shortify
-      sha256: "4a3921a460c9ab3d08104436bb91692894b2a456ad5f3e48d9e8137161903943"
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.1.0"
+      path: "../../flutter"
+      relative: true
+    source: path
+    version: "0.2.0"
   sky_engine:
     dependency: transitive
     description: flutter

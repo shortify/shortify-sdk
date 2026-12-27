@@ -1,6 +1,6 @@
 # Shortify Link lab
 
-Run the [React Native](react-native/README.md) or [Flutter](flutter/README.md) tea shop on Android and iOS. Both apps use the published Shortify SDK. A link opens a product and shows the result of each API call. **Green tea** and **Garden mint** preview a resolution without sending clicks or events. External links can also exercise analytics when you opt in.
+Run the [React Native](react-native/README.md) or [Flutter](flutter/README.md) tea shop on Android and iOS. Both example apps use the matching SDK sources from this checkout. A link opens a product and shows the result of each API call. **Green tea** and **Garden mint** preview a resolution without sending clicks or events. External links can also exercise analytics when you opt in.
 
 ## Connect a test app
 
@@ -42,6 +42,15 @@ Analytics are off by default. With consent, set `testAnalytics` to `true` in a d
 - **Debug-only handoff** — Save a fresh, unclaimed eligible click ID for this app from a test integration. For a simulator-only handoff, set `iosClick` or `androidClick` to this ID locally, rebuild, uninstall the sample, install the new build and launch from the icon without a URL. The app calls `firstOpen` with the pending click and displays the returned product without generating a new click. Remove the value immediately. An already claimed or expired click cannot restore a product.
 
 The direct test models the API sequence. In a shipping app, send a first open only for a real installation after consent. Replace the local test handoff with a trusted source such as Play Install Referrer on Android or a verified account handoff on iOS. A Universal Link alone cannot deliver an identifier through an App Store install. Never embed production click IDs or take them from arbitrary URLs. The lab saves an attempt marker before submission to avoid double counting after an ambiguous timeout. A failed attempt may require a fresh test install and a new click. The lab does not implement a retry queue.
+
+## Automatic app opens
+
+Use a dedicated [enabled app](../docs/mobile-analytics.md) and configure `analyticsAppId` and the App API Key. Keep `testAnalytics` off to isolate opens. The samples initialize once, restore saved consent and let the SDK observe the foreground. They have no reliable launch marker, so install history stays unknown.
+
+1. Start with no permission. Confirm no analytics request.
+2. Choose **Allow test opens**. Look for accepted sequence 1, background the app and return. Expect sequence 2.
+3. Restart the process. Expect sequence 3 and one active installation in Test. If offline, reconnect and use **Retry delivery**.
+4. Choose **Stop and clear** and restart. Expect no new open. Use **Clear any saved opens** to retry a failed clear. Previously accepted events remain on the report.
 
 ## Google Play deferred installs
 

@@ -2,7 +2,29 @@ part of '../shortify.dart';
 
 enum InitialRun { firstLaunch, existing, unknown }
 
-enum AnalyticsIssue { storage, dropped, paused }
+enum AnalyticsIssue { storage, dropped, paused, configuration }
+
+enum AnalyticsState {
+  off,
+  awaitingConsent,
+  denied,
+  waitingForForeground,
+  queued,
+  accepted,
+  retrying,
+  limited,
+  serverDisabled,
+  invalidCredentials,
+  paused,
+  storageError,
+  clearFailed
+}
+
+final class AnalyticsStatus {
+  final AnalyticsState state;
+  final int? lastAcceptedSequence;
+  const AnalyticsStatus(this.state, [this.lastAcceptedSequence]);
+}
 
 final class AppOpen {
   final int sequence;
@@ -206,8 +228,23 @@ final class AppAnalytics {
   final _Transport _http;
   final String _appId;
   final AppAnalyticsStorage _storage;
-  final String? _version;
-  final int? _os;
+  String? _version;
+  int? _os;
+  final AnalyticsAdapter? _adapter;
+  MobileSdk? _automatic;
+  bool _closed = false, _mustClear = false;
+  final _changes = StreamController<AnalyticsStatus>.broadcast();
+  AnalyticsStatus _status = const AnalyticsStatus(AnalyticsState.off);
+  AnalyticsStatus get status => _status;
+  Stream<AnalyticsStatus> get changes => _changes.stream;
+
+  void _report(AnalyticsState state, {int? accepted, bool reset = false}) {
+    if (_closed) return;
+    _status = AnalyticsStatus(
+        state, reset ? null : accepted ?? status.lastAcceptedSequence);
+    _changes.add(status);
+  }
+
   final DateTime Function() _clock;
   final void Function(AnalyticsIssue)? _onIssue;
   late final String _key;
@@ -222,7 +259,7 @@ final class AppAnalytics {
   Future<void>? _draining;
 
   AppAnalytics._(this._http, this._appId, this._storage, String? version,
-      int? os, this._clock, this._onIssue)
+      int? os, this._clock, this._onIssue, this._adapter)
       : _version = version != null && _versionPattern.hasMatch(version)
             ? version
             : null,
@@ -258,12 +295,15 @@ final class AppAnalytics {
   Future<void> _serial(FutureOr<void> Function() action) {
     final token = _generation;
     return _writes = _writes.then((_) async {
-      if (token != _generation) return;
+      if (_closed || token != _generation) return;
       try {
         await action();
       } catch (_) {
         if (token == _generation) {
           _pause();
+          _report(_mustClear
+              ? AnalyticsState.clearFailed
+              : AnalyticsState.storageError);
           _issue(AnalyticsIssue.storage);
         }
       }
@@ -272,8 +312,13 @@ final class AppAnalytics {
 
   Future<void> enable({InitialRun initialRun = InitialRun.unknown}) =>
       _serial(() async {
-        if (_enabled) return;
+        if (_mustClear) return;
+        if (_enabled) {
+          if (_initial != initialRun) _issue(AnalyticsIssue.configuration);
+          return;
+        }
         _enabled = true;
+        _report(AnalyticsState.waitingForForeground);
         _initial = initialRun;
         if (_visible) await _record();
       });
@@ -295,15 +340,57 @@ final class AppAnalytics {
     return _enabled ? _state?.id : null;
   }
 
+  /// Pause while consent is unresolved. Preserves the authorized queue.
+  Future<void> suspendCollection() {
+    if (!_closed && !_mustClear) {
+      _pause();
+      _visible = false;
+      _report(AnalyticsState.awaitingConsent);
+    }
+    return _writes;
+  }
+
   Future<void> disableAndClear() {
+    if (_closed) throw StateError('App analytics owner is closed');
     _pause();
     _visible = false;
-    final clear = _writes.then((_) => _storage.replace(_key, null));
+    _mustClear = true;
+    final token = _generation;
+    final clear = _writes.then((_) async {
+      try {
+        await _storage.replace(_key, null);
+      } catch (_) {
+        try {
+          await _storage.replace(_key, 'revoked');
+        } catch (_) {
+          // The host must also keep its own permission set to denied.
+        }
+        throw StateError('Could not clear app analytics');
+      }
+      if (token == _generation) {
+        _mustClear = false;
+        _report(AnalyticsState.denied, reset: true);
+      }
+    });
     _writes = clear.catchError((Object _) {
+      if (token != _generation) return;
       _pause();
+      _report(AnalyticsState.clearFailed, reset: true);
       _issue(AnalyticsIssue.storage);
     });
     return clear;
+  }
+
+  /// Release the writer after all consumers finish. Preserve the offline queue.
+  Future<void> close() async {
+    if (_mustClear)
+      throw StateError('Retry clearing before closing app analytics');
+    if (_closed) return;
+    _closed = true;
+    _pause();
+    await _writes;
+    DeepLinks._controllers.remove(_key);
+    await _changes.close();
   }
 
   bool _expire(_OpenState data) {
@@ -316,11 +403,33 @@ final class AppAnalytics {
 
   Future<void> _record() async {
     final token = _generation;
-    final data = _state ?? _OpenState.read(await _storage.read(_key));
+    if (_state == null) {
+      final raw = await _storage.read(_key);
+      if (token != _generation) return;
+      if (raw == 'revoked') {
+        _mustClear = true;
+        throw const FormatException();
+      }
+      if (_adapter != null) {
+        try {
+          final info = await _adapter.metadata();
+          final version = info.appVersion;
+          final os = info.osMajor;
+          if (version != null && _versionPattern.hasMatch(version))
+            _version = version;
+          if (os != null && os > 0 && os <= 999) _os = os;
+        } catch (_) {/* Optional metadata. */}
+      }
+      if (token != _generation) return;
+      _state = _OpenState.read(raw);
+    }
+    final data = _state!;
     if (token != _generation) return;
-    _state = data;
     final date = _clock().toUtc();
-    if (date.millisecondsSinceEpoch < data.until) return;
+    if (date.millisecondsSinceEpoch < data.until) {
+      _report(AnalyticsState.limited);
+      return;
+    }
     _expire(data);
     if (data.events.length == 200) {
       data.events.removeAt(data.events.first.sequence == 1 ? 1 : 0);
@@ -335,7 +444,10 @@ final class AppAnalytics {
         appVersion: _version,
         osMajor: _os));
     await _storage.replace(_key, data.encoded);
-    if (token == _generation) unawaited(flush());
+    if (token == _generation) {
+      _report(AnalyticsState.queued);
+      unawaited(flush());
+    }
   }
 
   /// Retry after connectivity returns. Preserves server backoff.
@@ -358,6 +470,9 @@ final class AppAnalytics {
         final wait =
             max(data.retryAt, data.until) - _clock().millisecondsSinceEpoch;
         if (wait > 0) {
+          _report(data.until > _clock().millisecondsSinceEpoch
+              ? AnalyticsState.limited
+              : AnalyticsState.retrying);
           _timer = Timer(Duration(milliseconds: wait), flush);
           return;
         }
@@ -405,6 +520,7 @@ final class AppAnalytics {
         await _storage.replace(_key, data.encoded);
         if (token == _generation) {
           _pause();
+          _report(AnalyticsState.serverDisabled);
           _issue(AnalyticsIssue.paused);
         }
         return;
@@ -434,6 +550,9 @@ final class AppAnalytics {
         return;
       } else {
         _pause();
+        _report(status == 401 || status == 403
+            ? AnalyticsState.invalidCredentials
+            : AnalyticsState.paused);
         _issue(AnalyticsIssue.paused);
         return;
       }
@@ -444,5 +563,15 @@ final class AppAnalytics {
     _failures = data.retryAt = 0;
     _limit = 50;
     await _storage.replace(_key, data.encoded);
+    if (token != _generation) return;
+    if (data.until > _clock().millisecondsSinceEpoch) {
+      _report(AnalyticsState.limited);
+    } else if (error == null) {
+      _report(
+          data.events.isEmpty ? AnalyticsState.accepted : AnalyticsState.queued,
+          accepted: batch.last.sequence);
+    } else if (data.events.isEmpty) {
+      _report(AnalyticsState.paused);
+    }
   }
 }

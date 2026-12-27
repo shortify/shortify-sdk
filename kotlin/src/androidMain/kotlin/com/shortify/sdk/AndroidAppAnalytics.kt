@@ -69,56 +69,52 @@ private fun isMain(application: Application): Boolean {
     return process == application.applicationInfo.processName
 }
 
-/** Call from the main thread. Only this optional adapter needs lifecycle-process. */
+/** Main-thread application owner for both Kotlin and Java. */
 class AndroidAppAnalytics internal constructor(
     private val application: Application,
-    private val analytics: AppAnalytics,
+    internal val owner: AutomaticAnalytics,
 ) : AutoCloseable {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var attached = false
-    private val observer = LifecycleEventObserver { _, event ->
-        when (event) {
-            Lifecycle.Event.ON_START -> scope.launch { analytics.foreground() }
-            Lifecycle.Event.ON_STOP -> scope.launch { analytics.background() }
-            else -> Unit
+    val links get() = owner.links
+    val asyncLinks by lazy { AsyncDeepLinks(links) }
+    val status get() = owner.app.status
+
+    fun observeStatus(listener: (AnalyticsStatus) -> Unit): AutoCloseable {
+        val job = owner.scope.launch {
+            owner.app.changes.collect { try { listener(it) } catch (_: Exception) { /* host listener */ } }
         }
+        return AutoCloseable { job.cancel() }
+    }
+
+    private fun main() {
+        check(Looper.myLooper() === Looper.getMainLooper()) { "Use the main thread" }
+    }
+
+    internal fun initialize(options: AnalyticsOptions, ownsLinks: Boolean) {
+        main()
+        if (isMain(application)) owner.initialize(options, ownsLinks)
     }
 
     @JvmOverloads
     fun enable(initialRun: InitialRun = InitialRun.UNKNOWN) {
-        check(Looper.myLooper() === Looper.getMainLooper())
-        if (!isMain(application)) return
-        scope.launch { analytics.enable(initialRun) }
-        if (!attached) {
-            attached = true
-            ProcessLifecycleOwner.get().lifecycle.addObserver(observer)
+        // Keep the original low-level API idempotent even on repeated lifecycle callbacks.
+        main()
+        if (isMain(application)) owner.scope.launch { owner.enableLegacy(initialRun) }
+    }
+
+    @JvmOverloads
+    fun setConsent(consent: Consent, initialRun: InitialRun? = null): CompletableFuture<Boolean> {
+        main()
+        if (!isMain(application)) return CompletableFuture.completedFuture(false)
+        return owner.scope.future {
+            if (initialRun == null) owner.setConsent(consent) else owner.setConsent(consent, initialRun)
         }
     }
 
-    private fun detach() {
-        if (attached) {
-            attached = false
-            ProcessLifecycleOwner.get().lifecycle.removeObserver(observer)
-        }
-    }
-
-    fun disableAndClear(): CompletableFuture<Boolean> {
-        check(Looper.myLooper() === Looper.getMainLooper())
-        detach()
-        return if (isMain(application)) scope.future { analytics.disableAndClear() }
-        else CompletableFuture.completedFuture(true)
-    }
-
-    fun flush() = scope.future { analytics.flush() }
-    fun installationIdForErasure() = scope.future { analytics.installationIdForErasure() }
-
-    override fun close() {
-        scope.launch {
-            detach()
-            analytics.close()
-            scope.cancel()
-        }
-    }
+    fun retry() = owner.scope.future { owner.retry() }
+    fun disableAndClear() = setConsent(Consent.DENIED)
+    fun flush() = owner.scope.future { owner.app.flush() }
+    fun installationIdForErasure() = owner.scope.future { owner.app.installationIdForErasure() }
+    override fun close() = owner.close()
 }
 
 fun DeepLinks.appAnalytics(
@@ -126,11 +122,48 @@ fun DeepLinks.appAnalytics(
     appId: String,
     appVersion: String? = null,
     onIssue: (AnalyticsIssue) -> Unit = {},
-): AndroidAppAnalytics = controller(appId) {
-    val release = appVersion ?: runCatching {
+): AndroidAppAnalytics = controller(appId, application) { release ->
+    val version = appVersion ?: runCatching {
         @Suppress("DEPRECATION")
         application.packageManager.getPackageInfo(application.packageName, 0).versionName
     }.getOrNull()
-    AndroidAppAnalytics(application, AppAnalytics(this, appId, AndroidAnalyticsStorage(application), release,
-        Build.VERSION.RELEASE.substringBefore('.').toIntOrNull(), onIssue))
+    val app = AppAnalytics(this, appId, AndroidAnalyticsStorage(application), version,
+        Build.VERSION.RELEASE.substringBefore('.').toIntOrNull(), onIssue)
+    app.release = release
+    val owner = AutomaticAnalytics(this, app, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) { changed ->
+        // ProcessLifecycleOwner replays ON_START when attaching to a visible app.
+        val lifecycle = ProcessLifecycleOwner.get().lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> changed(true)
+                Lifecycle.Event.ON_STOP -> changed(false)
+                else -> Unit
+            }
+        }
+        lifecycle.addObserver(observer)
+        return@AutomaticAnalytics { lifecycle.removeObserver(observer) }
+    }
+    AndroidAppAnalytics(application, owner)
+}
+
+object Shortify {
+    /** Call in Application.onCreate. App opens are opt-in and never consume link attribution. */
+    @JvmStatic
+    @JvmOverloads
+    fun initialize(
+        application: Application, appId: String, appKey: String,
+        config: ShortifyConfig = ShortifyConfig(), analytics: AnalyticsOptions = AnalyticsOptions(),
+    ): AndroidAppAnalytics {
+        check(Looper.myLooper() === Looper.getMainLooper()) { "Use the main thread" }
+        val links = DeepLinks(appKey, config)
+        try {
+            val sdk = links.appAnalytics(application, appId)
+            if (sdk.links !== links) links.close()
+            sdk.initialize(analytics, ownsLinks = sdk.links === links)
+            return sdk
+        } catch (error: Throwable) {
+            links.close()
+            throw error
+        }
+    }
 }

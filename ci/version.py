@@ -20,6 +20,7 @@ MARKERS = {
     "rust/src/lib.rs": 'env!("CARGO_PKG_VERSION")',
     "go/shortify.go": '"X-Shortify-Sdk-Version", "{}"',
     "dart/pubspec.yaml": "version: {}",
+    "flutter/pubspec.yaml": "version: {}",
     "dart/lib/src/http.dart": "'x-shortify-sdk-version', '{}'",
     "dotnet/Shortify/Shortify.csproj": "<Version>{}</Version>",
     "dotnet/Shortify/ShortifyClient.cs": '"X-Shortify-Sdk-Version", "{}"',
@@ -29,6 +30,10 @@ MARKERS = {
     "kotlin/build.gradle.kts": 'version = "{}"',
     "kotlin/src/commonMain/kotlin/com/shortify/sdk/Transport.kt": '"x-shortify-sdk-version", "{}"',
     "examples/android/build.gradle.kts": 'com.shortify:shortify:{}"',
+    "examples/flutter/android/app/build.gradle.kts": 'com.shortify:shortify:{}"',
+    "examples/react-native/android/app/build.gradle": 'com.shortify:shortify:{}"',
+    "examples/react-native/ios/Podfile.lock": 'ShortifyOpens ({}):',
+    "examples/react-native/package-lock.json": '"node_modules/@shortify/sdk": {{\n      "version": "{}"',
     "contract/run.mjs": 'headers["x-shortify-sdk-version"], "{}"',
     "kotlin/README.md": 'com.shortify:shortify:{}"',
     "java/README.md": 'com.shortify:shortify-java:{}"',
@@ -57,6 +62,19 @@ def sync(next_version=None):
         if expected not in original:
             raise ValueError(f"Review {filename}, expected {expected!r}")
         pending[path] = original.replace(expected, pattern.format(target))
+    plugin = ROOT / "flutter/pubspec.yaml"
+    dependency = f"shortify: ^{VERSION}"
+    if dependency not in pending[plugin]:
+        raise ValueError("Check the Flutter adapter's Dart SDK dependency")
+    pending[plugin] = pending[plugin].replace(dependency, f"shortify: ^{target}")
+    lock = ROOT / "examples/flutter/pubspec.lock"
+    content = lock.read_text()
+    for name in ["shortify", "shortify_flutter"]:
+        pattern = rf'(?m)(^  {name}:\n(?:    [^\n]*\n)*?    version: "){re.escape(VERSION)}"'
+        content, count = re.subn(pattern, rf'\g<1>{target}"', content)
+        if count != 1:
+            raise ValueError(f"Check {name} in {lock.name}")
+    pending[lock] = content
     # Keep dependency versions in lockfiles untouched.
     lock = ROOT / "javascript/package-lock.json"
     original = lock.read_text()
@@ -65,10 +83,10 @@ def sync(next_version=None):
     if not separator or header.count(marker) != 2:
         raise ValueError("Check both project versions in javascript/package-lock.json")
     pending[lock] = header.replace(marker, f'"version": "{target}"') + separator + deps
-    for filename in ["README.md", "java/README.md", "docs/maven.md"]:
+    for filename in ["README.md", "java/README.md", "docs/maven.md", "flutter/README.md", "docs/mobile-analytics.md"]:
         path = ROOT / filename
         pending[path] = pending.get(path, path.read_text()).replace(VERSION, target)
-    for filename in ["CHANGELOG.md", "dart/CHANGELOG.md"]:
+    for filename in ["CHANGELOG.md", "dart/CHANGELOG.md", "flutter/CHANGELOG.md"]:
         path = ROOT / filename
         original = path.read_text()
         if f"## {VERSION}\n" not in original:
@@ -82,7 +100,7 @@ def sync(next_version=None):
         pending[ROOT / "VERSION"] = target + "\n"
         for path, content in pending.items():
             path.write_text(content)
-        print("Update CHANGELOG.md and dart/CHANGELOG.md before running the checks.")
+        print("Update the repository, Dart and Flutter changelogs before running the checks.")
     print(f"Shortify {target} across 11 SDKs")
 
 

@@ -96,10 +96,12 @@ export function mobile(appKey: string, platform: "android" | "ios") {
 
 The helper filters HTTPS host, query and fragment before resolution. `app.firstOpen({ attributionId })` and `app.deferred({ attributionId })` redeem the same one-time match. Use one per installation. For ordinary links use `shortLinks(clientKey, { platform })` from the native entry point.
 
-Native runtimes need standards-compatible URL, Fetch, AbortController and redirect handling. Verify the target runtime with your networking adapter. If it cannot reject redirects, use the native Kotlin or Swift client. A browser or WebView must use the browser entry point. No React Native bridge or automatic link listener is installed.
+Native runtimes need standards-compatible URL, Fetch, AbortController and redirect handling. Verify the target runtime with your networking adapter. If it cannot reject redirects, use the native Kotlin or Swift client. A browser or WebView must use the browser entry point. The separate React Native analytics bridge handles storage. Continue forwarding incoming URLs explicitly.
 
 See [HTTP and error behavior](https://github.com/shortify/shortify-sdk/blob/main/docs/api.md) and [event and attribution guidelines](https://github.com/shortify/shortify-sdk/blob/main/docs/attribution.md) in the source checkout.
 
 ## App opens
 
-The [mobile analytics pilot](../docs/mobile-analytics.md) adds an opt-in controller to the native deep-link client. Use a matching source build and an enabled app. Updating the library alone sends no opens.
+In React Native, use `initialize` from `@shortify/sdk/react-native` with `react-native-url-polyfill/auto`. Install pods and rebuild the apps. The Android and iOS storage bridge ships with the package. Other native JS hosts can pass their own adapter to `initialize` from `@shortify/sdk/native`.
+
+With [automatic app opens](https://github.com/shortify/shortify-sdk/blob/main/docs/mobile-analytics.md), provide the App ID, App API Key, `autoTrackOpens` and saved consent. Only a grant starts collection. Save later changes and apply them through `setConsent`. Denial stops uploads and clears local analytics. Leave launch history unknown unless you have reliable evidence. Linked first opens and custom events remain explicit.

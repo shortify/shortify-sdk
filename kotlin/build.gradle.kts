@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.shortify"
-version = "0.1.0"
+version = "0.2.0"
 
 kotlin {
     jvm { compilerOptions { jvmTarget.set(JvmTarget.JVM_17) } }
@@ -36,8 +36,8 @@ kotlin {
         }
         jvmMain.dependencies { implementation("io.ktor:ktor-client-okhttp:$ktor") }
         androidMain.dependencies {
-            // Only the opt-in automatic lifecycle adapter needs this artifact.
-            compileOnly("androidx.lifecycle:lifecycle-process:2.10.0")
+            // Supply the lifecycle implementation to Android consumers of initialize().
+            implementation("androidx.lifecycle:lifecycle-process:2.10.0")
             implementation("io.ktor:ktor-client-okhttp:$ktor")
             implementation("com.android.installreferrer:installreferrer:2.2")
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")

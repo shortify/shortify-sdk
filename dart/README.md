@@ -40,4 +40,6 @@ final receipt = await app.track(
 
 ## App opens
 
-The [mobile analytics pilot](../docs/mobile-analytics.md) adds an opt-in controller to the native deep-link client. Use a matching source build and an enabled app. Updating the library alone sends no opens.
+Use the [Flutter adapter](https://github.com/shortify/shortify-sdk/tree/main/flutter) and call `Shortify.initialize` once after `WidgetsFlutterBinding.ensureInitialized()`. Custom Dart hosts can use `MobileSdk.initialize` with their own adapter.
+
+With [automatic app opens](https://github.com/shortify/shortify-sdk/blob/main/docs/mobile-analytics.md), provide the App ID, App API Key, `autoTrackOpens` and saved consent. Only a grant starts collection. Save later changes and apply them through `setConsent`. Denial stops uploads and clears local analytics. Leave launch history unknown unless you have reliable evidence. Linked first opens and custom events remain explicit.

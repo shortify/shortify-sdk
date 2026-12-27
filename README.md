@@ -1,10 +1,12 @@
 # Shortify SDKs
 
-Create a short URL on your server, resolve it in a browser or open a product directly in an Android or iOS app. The libraries in this directory cover the 24 public operations of Shortify v1 and one [opt-in mobile analytics pilot](docs/mobile-analytics.md). Each package includes its own install instructions and tests.
+Create a short URL on your server, resolve it in a browser or open a product directly in an Android or iOS app. The libraries in this directory cover all 25 Shortify v1 operations, including [opt-in mobile analytics](docs/mobile-analytics.md). Each package includes its own install instructions and tests.
 
 **Start here** · Choose a package below, then choose a key. Use the [release list](https://github.com/shortify/shortify-sdk/releases) to confirm availability. Until your package appears on its registry, [build from source](docs/testing.md). A commit on `main` does not publish any packages.
 
-**[Install Kotlin Multiplatform, Android or Java](docs/maven.md)** · Add `https://maven.shortify.com` once to your dependency repositories. Use `com.shortify:shortify:0.1.0` for KMP, Android and Kotlin/JVM or `com.shortify:shortify-java:0.1.0` for a Java backend.
+**[Install Kotlin Multiplatform, Android or Java](docs/maven.md)** · Add `https://maven.shortify.com` once to your dependency repositories. Use `com.shortify:shortify:0.2.0` for KMP, Android and Kotlin/JVM or `com.shortify:shortify-java:0.2.0` for a Java backend.
+
+**[Automatic app opens](docs/mobile-analytics.md)** · Initialize once at startup with `autoTrackOpens` and the user's saved choice. The SDK measures foreground opens after a grant, even without a link. The first measured open counts as first seen. Only confirmed first launches contribute to estimated installs. Use `setConsent` when permission changes. Keep `firstOpen` for explicit link attribution.
 
 ## Choose your integration
 
@@ -15,8 +17,8 @@ Create a short URL on your server, resolve it in a browser or open a product dir
 | Shared Android and iOS code | [Kotlin Multiplatform](kotlin/README.md) | All mobile operations, with an Android Play referrer helper |
 | Android in Kotlin or Java | [Android guide](docs/android.md) · [sample app](examples/android/README.md) | App Links, Java futures, install attribution |
 | iOS in Swift | [Swift Package](swift/README.md) · [iOS guide](docs/ios.md) · [sample app](examples/ios/README.md) | Universal Links, async/await, first opens |
-| React Native | [Native JS entry point](javascript/README.md#native-javascript) · [sample app](examples/react-native/README.md) | Android and iOS links, first opens and events |
-| Flutter | [Dart](dart/README.md) · [sample app](examples/flutter/README.md) | Android and iOS links, first opens and events |
+| React Native | [React Native entry point](docs/mobile-analytics.md#react-native) · [sample app](examples/react-native/README.md) | Android and iOS links, first opens and events |
+| Flutter | [Flutter plugin](flutter/README.md) · [Dart](dart/README.md) · [sample app](examples/flutter/README.md) | Android and iOS links, first opens and events |
 | Kotlin/JVM | [ShortifyServer](kotlin/README.md#kotlin-server) | Server operations with suspending calls |
 | Java 17+ | [Java](java/README.md) | Server operations with typed responses |
 | Python 3.11+ | [Python](python/README.md) | Server operations with typed dictionaries and iterators |
@@ -32,7 +34,7 @@ Create a short URL on your server, resolve it in a browser or open a product dir
 | --- | --- | --- |
 | **Server API Key** `sk_live_…` | A trusted backend or worker | 16 operations for links, deep links, domains, analytics and events |
 | **Short-link Client Key** `pk_live_…` | Websites, Android and iOS | 3 operations for public short links in the workspace |
-| **App API Key** `pk_app_live_…` | One Android or iOS deep-link app | 5 public operations for links and attribution, plus app opens for approved pilots |
+| **App API Key** `pk_app_live_…` | One Android or iOS deep-link app | 6 operations including links, attribution and opt-in app opens |
 
 Store the Server API Key in your backend secret manager. Never put it in public environment variables, application bundles, logs or build artifacts. Client keys can be read from an app. Enforce user authorization in your own service before showing private content, issuing credits or recording purchases.
 
@@ -77,7 +79,7 @@ For someone who installs the app after clicking, use the [attribution guide](doc
 - [Mobile attribution and event guidelines](docs/attribution.md) explain consent, deduplication, explicit identifiers and one-time redemption.
 - [Testing and packaging](docs/testing.md) covers local builds, the contract suite and mobile examples.
 - [Contributing](CONTRIBUTING.md) and [release instructions](docs/releases.md) describe validation and distribution.
-- [Changes in 0.1.0](CHANGELOG.md) include the migration note for previous attribution behavior.
+- [Changes in 0.2.0](CHANGELOG.md) include the migration note for previous attribution behavior.
 
 The base URL is `https://api.shortify.com`. The SDK adds `/v1`. [OpenAPI 3.1](openapi.json) describes every operation.
 

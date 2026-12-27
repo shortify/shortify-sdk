@@ -1,0 +1,12 @@
+group "com.shortify.flutter"
+apply plugin: "com.android.library"
+
+android {
+    namespace "com.shortify.flutter"
+    compileSdk 36
+    defaultConfig { minSdk 24 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

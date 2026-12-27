@@ -104,7 +104,7 @@ func send[T any](ctx context.Context, t *transport, method, path string, body an
 	req.Header.Set("api-key", t.key)
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("X-Shortify-Sdk-Name", "shortify-go")
-	req.Header.Set("X-Shortify-Sdk-Version", "0.1.0")
+	req.Header.Set("X-Shortify-Sdk-Version", "0.2.0")
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

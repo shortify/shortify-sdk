@@ -42,10 +42,17 @@ class ContractTest {
             storage.replace(key, null)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 assertNull(storage.read(key))
-                scenario.onActivity { analytics.enable(InitialRun.EXISTING); analytics.enable() }
+                scenario.onActivity {
+                    val options = AnalyticsOptions(true, Consent.GRANTED, InitialRun.EXISTING)
+                    repeat(2) {
+                        val sdk = Shortify.initialize(application, "app_1", "pk_app_live_test",
+                            ShortifyConfig(base, "test"), options)
+                        assertSame(analytics, sdk)
+                    }
+                }
                 expectSequence(1)
                 scenario.recreate()
-                scenario.onActivity { analytics.enable() }
+                scenario.onActivity { analytics.setConsent(Consent.GRANTED) }
                 analytics.flush().get(10, TimeUnit.SECONDS)
                 expectSequence(1)
                 scenario.moveToState(Lifecycle.State.CREATED)
@@ -61,7 +68,7 @@ class ContractTest {
                 scenario.moveToState(Lifecycle.State.RESUMED)
                 expectSequence(2)
                 lateinit var clear: java.util.concurrent.CompletableFuture<Boolean>
-                scenario.onActivity { clear = analytics.disableAndClear() }
+                scenario.onActivity { clear = analytics.setConsent(Consent.DENIED) }
                 assertTrue(clear.get(10, TimeUnit.SECONDS))
                 assertNull(storage.read(key))
             }
