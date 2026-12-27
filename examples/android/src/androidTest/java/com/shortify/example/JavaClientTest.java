@@ -7,6 +7,9 @@ import com.shortify.sdk.AsyncDeepLinks;
 import com.shortify.sdk.AppEventsRequest;
 import com.shortify.sdk.AppOpen;
 import com.shortify.sdk.InitialRun;
+import com.shortify.sdk.AnalyticsOptions;
+import com.shortify.sdk.AndroidAppAnalytics;
+import com.shortify.sdk.Consent;
 import com.shortify.sdk.ResolvedLink;
 import com.shortify.sdk.ShortifyAndroid;
 import com.shortify.sdk.ShortifyConfig;
@@ -20,6 +23,13 @@ public class JavaClientTest {
     @Test public void handleAndResolve() throws Exception {
         String base = InstrumentationRegistry.getArguments().getString("shortifyMockUrl");
         ShortifyConfig config = new ShortifyConfig(base, "test", 10000);
+        var runner = InstrumentationRegistry.getInstrumentation();
+        var application = (android.app.Application) runner.getTargetContext().getApplicationContext();
+        var sdk = new java.util.concurrent.atomic.AtomicReference<AndroidAppAnalytics>();
+        runner.runOnMainSync(() -> sdk.set(ShortifyAndroid.initialize(application, "java_app", "pk_app_live_test",
+            config, new AnalyticsOptions(true, Consent.UNKNOWN, InitialRun.UNKNOWN))));
+        assertNull(sdk.get().installationIdForErasure().get(10, TimeUnit.SECONDS));
+        runner.runOnMainSync(() -> sdk.get().getAsyncLinks().close());
         try (AsyncDeepLinks app = ShortifyAndroid.deepLinks("pk_app_live_test", config)) {
             Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse("https://go.example.com/offer"));
             ResolvedLink link = app.handleIntent(view, "go.example.com").get(15, TimeUnit.SECONDS);

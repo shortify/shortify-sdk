@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
-- Added an opt-in mobile analytics pilot for Android, KMP, Swift, React Native and Flutter. It records foreground opens independently of links, with local persistence, replay protection and consent controls. Collection remains off on upgrade.
-- Added a native app-key operation for open batches, an initial-run signal and sample integrations. Existing link attribution and browser and server clients are unchanged.
+- Initialize once to track foreground opens after consent on Android, KMP iOS, Swift, React Native and Flutter. Collection defaults to off. Link conversions and custom events stay explicit.
+- Share a single app-scoped writer. Withdrawal cancels pending delivery for every handle, erases local state and blocks collection if deletion fails. Unknown permission preserves the offline queue.
+- Inspect delivery status and the last accepted sequence. Supply trusted launch history to distinguish estimated installs, returning installations and uncertain first opens.
+- React Native includes autolinked private storage. Flutter apps can use the optional adapter in the `flutter` directory. Existing manual APIs remain available.
 
 ## 0.1.0
 

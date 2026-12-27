@@ -46,7 +46,28 @@ public struct AppEventsReceipt: Decodable, Sendable {
     public let accepted: [Accepted]
 }
 
-public enum AnalyticsIssue: Sendable { case storage, dropped, paused }
+public enum AnalyticsIssue: Sendable { case storage, dropped, paused, configuration }
+public enum Consent: Sendable { case unknown, granted, denied }
+public struct AnalyticsOptions: Sendable, Equatable {
+    public let autoTrackOpens: Bool
+    public let consent: Consent
+    public let initialRun: InitialRun
+    public init(autoTrackOpens: Bool = false, consent: Consent = .unknown, initialRun: InitialRun = .unknown) {
+        self.autoTrackOpens = autoTrackOpens
+        self.consent = consent
+        self.initialRun = initialRun
+    }
+}
+
+public enum AnalyticsState: String, Sendable {
+    case off, awaitingConsent, denied, waitingForForeground, queued, accepted, retrying, limited
+    case serverDisabled, invalidCredentials, paused, storageError, clearFailed
+}
+
+public struct AnalyticsStatus: Sendable, Equatable {
+    public let state: AnalyticsState
+    public let lastAcceptedSequence: Int?
+}
 
 struct AnalyticsFile: Sendable {
     let name: String
@@ -107,13 +128,29 @@ public actor AppAnalytics {
     private var timer: Task<Void, Never>?
     private var failures = 0
     private var batchSize = 50
+    private var mustClear = false
+    private var closed = false
+    private let release: @Sendable () -> Void
+    public private(set) var status = AnalyticsStatus(state: .off, lastAcceptedSequence: nil)
+    private var observers: [UUID: AsyncStream<AnalyticsStatus>.Continuation] = [:]
 
-    init(appId: String, origin: URL, environment: String, appVersion: String?, osMajor: Int?,
-         onIssue: @escaping @Sendable (AnalyticsIssue) -> Void = { _ in },
-         root: URL? = nil, now: @escaping @Sendable () -> Date = { Date() },
-         send: @escaping @Sendable (AppEventsRequest) async throws -> AppEventsReceipt) {
-        self.appId = appId
-        self.environment = environment
+    /// Status only. No request bodies, credentials or installation IDs.
+    public func statuses() -> AsyncStream<AnalyticsStatus> {
+        let token = UUID()
+        return AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            continuation.yield(status)
+            guard !closed else { continuation.finish(); return }
+            observers[token] = continuation
+            continuation.onTermination = { [weak self] _ in Task { await self?.remove(token) } }
+        }
+    }
+    private func remove(_ token: UUID) { observers[token] = nil }
+    private func report(_ phase: AnalyticsState, accepted: Int? = nil, reset: Bool = false) {
+        status = AnalyticsStatus(state: phase, lastAcceptedSequence: reset ? nil : accepted ?? status.lastAcceptedSequence)
+        for listener in observers.values { listener.yield(status) }
+    }
+
+    static func namespace(origin: URL, appId: String, environment: String) -> String {
         // A change in host casing or an explicit default port must not reset the installation.
         var parts = URLComponents(url: origin, resolvingAgainstBaseURL: false)
         let host = parts?.host?.lowercased()
@@ -121,7 +158,20 @@ public actor AppAnalytics {
         if (parts?.scheme == "https" && parts?.port == 443) || (parts?.scheme == "http" && parts?.port == 80) {
             parts?.port = nil
         }
-        let key = ["opens-v1", parts?.string ?? origin.absoluteString, appId, "ios", environment].joined(separator: "|")
+        return ["opens-v1", parts?.string ?? origin.absoluteString, appId, "ios", environment].joined(separator: "|")
+    }
+
+    init(appId: String, origin: URL, environment: String, appVersion: String?, osMajor: Int?,
+         onIssue: @escaping @Sendable (AnalyticsIssue) -> Void = { _ in },
+         root: URL? = nil, now: @escaping @Sendable () -> Date = { Date() },
+         release: @escaping @Sendable () -> Void = {}, rejected: Bool = false,
+         send: @escaping @Sendable (AppEventsRequest) async throws -> AppEventsReceipt) {
+        self.release = release
+        closed = rejected
+        if rejected { status = AnalyticsStatus(state: .paused, lastAcceptedSequence: nil) }
+        self.appId = appId
+        self.environment = environment
+        let key = Self.namespace(origin: origin, appId: appId, environment: environment)
         let name = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         file = AnalyticsFile(name: name + ".json", root: root)
         version = Self.validVersion(appVersion) ? appVersion : nil
@@ -138,19 +188,25 @@ public actor AppAnalytics {
     deinit { timer?.cancel(); upload?.cancel() }
 
     public func enable(initialRun: InitialRun = .unknown) {
-        guard !enabled else { return }
+        guard !closed, !mustClear else { return }
+        guard !enabled else {
+            if initialRun != first { issue(.configuration) }
+            return
+        }
         guard ["live", "test"].contains(environment), !appId.isEmpty, appId.utf8.count <= 128,
               appId.range(of: "[^A-Za-z0-9_-]", options: .regularExpression) == nil else {
+            report(.paused)
             issue(.paused)
             return
         }
         enabled = true
+        report(.waitingForForeground)
         first = initialRun
         if visible { record() }
     }
 
     public func foreground() {
-        guard !visible else { return }
+        guard !visible, !closed else { return }
         visible = true
         if enabled { record() }
     }
@@ -163,9 +219,30 @@ public actor AppAnalytics {
 
     /// Stop without removing the offline queue. A later enable still needs explicit permission.
     public func stop() {
+        guard !closed else { return }
+        pause()
+        background()
+        if !mustClear { report(.awaitingConsent) }
+    }
+
+    @discardableResult
+    public func close() -> Bool {
+        guard !mustClear else { return false }
+        guard !closed else { return true }
+        stop()
+        closed = true
+        report(.off, reset: true)
+        for listener in observers.values { listener.finish() }
+        observers.removeAll()
+        release()
+        return true
+    }
+
+    private func pause() {
         generation += 1
         enabled = false
-        background()
+        timer?.cancel()
+        timer = nil
         upload?.cancel()
         upload = nil
         state = nil
@@ -180,9 +257,21 @@ public actor AppAnalytics {
 
     @discardableResult
     public func disableAndClear() -> Bool {
-        stop()
-        do { try file.replace(nil); return true }
-        catch { issue(.storage); return false }
+        guard !closed else { return false }
+        pause()
+        background()
+        mustClear = true
+        do {
+            try file.replace(nil)
+            mustClear = false
+            report(.denied, reset: true)
+            return true
+        } catch {
+            try? file.replace(Data("revoked".utf8))
+            report(.clearFailed, reset: true)
+            issue(.storage)
+            return false
+        }
     }
 
     private static func validVersion(_ value: String?) -> Bool {
@@ -192,6 +281,7 @@ public actor AppAnalytics {
 
     private func load() throws -> State {
         guard let data = try file.read() else { return State(id: UUID().uuidString.lowercased()) }
+        if data == Data("revoked".utf8) { mustClear = true; throw CocoaError(.fileReadCorruptFile) }
         guard data.count <= 131072 else { throw CocoaError(.fileReadCorruptFile) }
         let stored = try JSONDecoder().decode(State.self, from: data)
         guard let identifier = UUID(uuidString: stored.id), identifier.uuid.6 >> 4 == 4, identifier.uuid.8 >> 6 == 2,
@@ -230,19 +320,20 @@ public actor AppAnalytics {
         do {
             var data = try state ?? load()
             let date = now()
-            guard data.until <= date.timeIntervalSince1970 else { state = data; return }
+            guard data.until <= date.timeIntervalSince1970 else { state = data; report(.limited); return }
             expire(&data)
             if data.events.count == 200 {
                 data.events.remove(at: data.events.first?.sequence == 1 ? 1 : 0)
                 issue(.dropped)
             }
-            guard data.sequence < 2147483647 else { stop(); issue(.paused); return }
+            guard data.sequence < 2147483647 else { pause(); report(.paused); issue(.paused); return }
             data.sequence += 1
             data.events.append(AppOpen(sequence: data.sequence, occurredAt: format.string(from: date),
                                        initialRun: data.sequence == 1 ? first : nil, appVersion: version, osMajor: os))
             try save(data)
+            report(.queued)
             start()
-        } catch { stop(); issue(.storage) }
+        } catch { pause(); report(mustClear ? .clearFailed : .storageError); issue(.storage) }
     }
 
     /// Retry after connectivity returns, respecting a pending Retry-After.
@@ -267,6 +358,7 @@ public actor AppAnalytics {
                 guard !data.events.isEmpty else { return }
                 let wait = max(data.until, data.retryAt ?? 0) - now().timeIntervalSince1970
                 if wait > 0 {
+                    report(data.until > now().timeIntervalSince1970 ? .limited : .retrying)
                     timer = Task { [weak self] in
                         do { try await Task.sleep(nanoseconds: UInt64(min(wait, 604800) * 1e9)) }
                         catch { return }
@@ -293,7 +385,8 @@ public actor AppAnalytics {
                         current.events.removeAll()
                         current.retryAt = nil
                         try save(current)
-                        stop()
+                        pause()
+                        report(.serverDisabled)
                         issue(.paused)
                         return
                     } else if status == 429 && error.code == "app_analytics_limit" {
@@ -308,7 +401,12 @@ public actor AppAnalytics {
                         try save(current)
                         failures += 1
                         continue
-                    } else { stop(); issue(.paused); return }
+                    } else {
+                        pause()
+                        report(status == 401 || status == 403 ? .invalidCredentials : .paused)
+                        issue(.paused)
+                        return
+                    }
                     issue(.dropped)
                 }
                 let ids = Set(remove.map(\.sequence))
@@ -317,8 +415,12 @@ public actor AppAnalytics {
                 failures = 0
                 batchSize = 50
                 try save(current)
+                if current.until > now().timeIntervalSince1970 { report(.limited) }
+                else if failure == nil {
+                    report(current.events.isEmpty ? .accepted : .queued, accepted: sent.last?.sequence)
+                } else if current.events.isEmpty { report(.paused) }
             }
-        } catch { stop(); issue(.storage) }
+        } catch { pause(); report(mustClear ? .clearFailed : .storageError); issue(.storage) }
     }
 
     private func invalidIndexes(_ details: JSONValue?, _ count: Int) -> [Int]? {

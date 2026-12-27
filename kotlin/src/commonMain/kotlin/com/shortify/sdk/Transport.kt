@@ -91,6 +91,9 @@ internal class Transport(
 
     override fun close() = client.close()
 
+    internal fun compatible(other: Transport) =
+        key == other.key && config.timeoutMillis == other.config.timeoutMillis
+
     internal fun analyticsKey(appId: String): Pair<String, Boolean> {
         require(scope == Scope.APP && appId.matches(Regex("[A-Za-z0-9_-]{1,128}")))
         require(config.environment == "live" || config.environment == "test")
@@ -117,7 +120,7 @@ internal class Transport(
                 accept(ContentType.Application.Json)
                 header("api-key", key)
                 header("x-shortify-sdk-name", "shortify-kotlin")
-                header("x-shortify-sdk-version", "0.1.0")
+                header("x-shortify-sdk-version", "0.2.0")
                 if (platform != null) {
                     header("x-shortify-platform", platform)
                     header("x-shortify-environment", config.environment)

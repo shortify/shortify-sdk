@@ -132,4 +132,4 @@ See Android's [App Links setup](https://developer.android.com/training/app-links
 
 ## App traffic
 
-See [mobile app analytics](mobile-analytics.md) for the opt-in pilot. App opens are independent of first-open attribution. An existing app updating its SDK should use existing or unknown unless the host can establish its first launch.
+For [automatic app opens](mobile-analytics.md#android-and-java), call `Shortify.initialize` in `Application.onCreate` or `ShortifyAndroid.initialize` from Java. Set `autoTrackOpens` and pass saved consent. No manual lifecycle calls are required. Apply later decisions with `setConsent`. App opens are independent of first-open attribution. Pass existing or unknown on upgrade unless you can establish a genuine first launch.

@@ -1,6 +1,6 @@
 # Android example
 
-This source build uses the local pilot SDK. The [public Shortify repository](../../docs/maven.md) carries released versions. Open it directly in Android Studio. You need JDK 21, Android SDK 37 (`platforms;android-37.0`, `build-tools;37.0.0`), `ANDROID_HOME` and an API 24+ emulator. From the Shortify repository root run the following.
+This source build uses the local SDK. The [public Shortify repository](../../docs/maven.md) carries released versions. Open it directly in Android Studio. You need JDK 21, Android SDK 37 (`platforms;android-37.0`, `build-tools;37.0.0`), `ANDROID_HOME` and an API 24+ emulator. From the Shortify repository root run the following.
 
 ```sh
 sh check.sh kotlin android-build
@@ -27,4 +27,6 @@ See the [Kotlin integration tests](src/androidTest/java/com/shortify/example/Con
 
 ## Test foreground opens
 
-For this [pilot](../../docs/mobile-analytics.md), build the matching SDK and sample together from the repository root. Configure `app_key` and `analytics_app_id` in [strings.xml](src/main/res/values/strings.xml). Leave the ID blank to hide the controls. Allow Test opens, rotate, background the app and return, then stop and clear. Rotation adds no opens. The app reports unknown initial history.
+For [automatic app opens](../../docs/mobile-analytics.md), build the matching SDK and sample together from the repository root. Configure `app_key` and `analytics_app_id` in [strings.xml](src/main/res/values/strings.xml). Leave the ID blank to hide the controls. Allow Test opens, rotate, background the app and return, then stop and clear. Rotation adds no opens. The app reports unknown initial history.
+
+Automatic tracking starts in `SampleApplication.onCreate` with the saved consent choice. No manual foreground or install event is needed. The delivery state and last accepted sequence show server progress. Restart while permission is granted to confirm the sequence advances. After withdrawal, restart again and confirm there is no upload. Previous receipts remain on the server.

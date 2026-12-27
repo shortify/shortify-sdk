@@ -14,9 +14,15 @@ case "$1" in
     (cd "$project" && node --input-type=module -e '
       import { Shortify } from "@shortify/sdk"
       import { shortLinks } from "@shortify/sdk/browser"
-      import { deepLinks } from "@shortify/sdk/native"
-      if (![Shortify, shortLinks, deepLinks].every(f => typeof f === "function")) process.exit(1)
-    ' && node -e 'if (!require("@shortify/sdk").Shortify) process.exit(1)')
+      import { deepLinks, initialize } from "@shortify/sdk/native"
+      if (![Shortify, shortLinks, deepLinks, initialize].every(f => typeof f === "function")) process.exit(1)
+    ' && node -e 'if (!require("@shortify/sdk").Shortify || !require("@shortify/sdk/native").initialize) process.exit(1)
+      require.resolve("@shortify/sdk/react-native")
+      const dir = "./node_modules/@shortify/sdk/"
+      for (const path of ["ShortifyOpens.podspec", "ios/ShortifyOpens.m", "ios/PrivacyInfo.xcprivacy",
+          "android/src/main/java/com/shortify/opens/ShortifyOpensPackage.java"]) {
+        require("node:fs").accessSync(dir + path)
+      }')
     ;;
   pypi)
     sh check.sh python

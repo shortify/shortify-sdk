@@ -55,7 +55,7 @@ Use the coordinates shown in [Kotlin](../kotlin/README.md) or [Java](../java/REA
 
 ## Mobile checks
 
-For [React Native](../examples/react-native/README.md) and [Flutter](../examples/flutter/README.md), use the [Link lab checklist](../examples/mobile.md). Both apps use published packages and default to analytics off. The unit tests run without credentials. Use a dedicated test workspace for live attribution.
+For [React Native](../examples/react-native/README.md) and [Flutter](../examples/flutter/README.md), use the [Link lab checklist](../examples/mobile.md). Both samples use this checkout and default to analytics off. Run `sh check.sh react-native` with Node 22.11+ and `sh check.sh flutter` with Flutter 3.50.4 from the root. These checks build the JS package and use the local Dart core for the plugin. The unit tests run without credentials. Use a dedicated test workspace for live attribution.
 
 Try the [Android](../examples/android/README.md) and [iOS](../examples/ios/README.md) samples without credentials. Replace the example host, app identifiers and public client key only for your own integration. Check cold starts, resumed apps and fallback screens. Verify domain association on signed physical builds before launch.
 
@@ -74,4 +74,4 @@ See [the checks workflow](../.github/workflows/checks.yml) for the runtime versi
 
 ## Mobile analytics checks
 
-Use a source build for the [pilot](mobile-analytics.md). The candidate covers 25 operations in total, with 9 operations on mobile. Exercise foreground returns and a restart after an offline open. Verify the same installation, increasing sequence numbers, withdrawal during a request and separate test and live queues. The browser and server APIs have no app-open writer.
+Use [automatic opens](mobile-analytics.md) on an enabled test app. The suite covers 25 operations in total, with 9 operations on mobile. Start without permission and confirm no requests. Grant once while visible and check for sequence 1, then rotate or switch scenes. Only a real return should advance the sequence. Restart after an offline open. Deny through another handle, restart again and confirm there are no further uploads. Verify the same installation, increasing sequence numbers, withdrawal during a request and separate test and live queues. The browser and server APIs have no app-open writer.

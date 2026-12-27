@@ -69,6 +69,10 @@ final class Transport: Sendable {
     private let key: String
     let environment: String
 
+    func compatible(with other: Transport) -> Bool {
+        key == other.key && session.configuration.timeoutIntervalForRequest == other.session.configuration.timeoutIntervalForRequest
+    }
+
     init(scope: Scope, key: String, config: ShortifyConfig) throws {
         guard scope.prefixes.contains(where: { key.count > $0.count && key.hasPrefix($0) }),
               key.utf8.allSatisfy({ (33...126).contains($0) }) else {
@@ -106,7 +110,7 @@ final class Transport: Sendable {
         request.setValue("ios", forHTTPHeaderField: "x-shortify-platform")
         request.setValue(environment, forHTTPHeaderField: "x-shortify-environment")
         request.setValue("shortify-swift", forHTTPHeaderField: "x-shortify-sdk-name")
-        request.setValue("0.1.0", forHTTPHeaderField: "x-shortify-sdk-version")
+        request.setValue("0.2.0", forHTTPHeaderField: "x-shortify-sdk-version")
         request.httpBody = try JSONEncoder().encode(body)
 
         let result: (Data, URLResponse)

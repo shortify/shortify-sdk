@@ -1,5 +1,11 @@
 allprojects {
     repositories {
+        if (project.hasProperty("shortifyLocal")) {
+            maven {
+                url = uri(rootProject.file("../../../kotlin/build/repository"))
+                content { includeGroup("com.shortify") }
+            }
+        }
         maven {
             url = uri("https://maven.shortify.com")
             content { includeGroup("com.shortify") }

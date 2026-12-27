@@ -140,7 +140,7 @@ const server = createServer(async (req, res) => {
         const headers = req.headers
         assert.ok(credentials[op.scope] === headers["api-key"], "Incorrect api-key scope")
         assert.ok(headers["x-shortify-sdk-name"])
-        assert.equal(headers["x-shortify-sdk-version"], "0.1.0")
+        assert.equal(headers["x-shortify-sdk-version"], "0.2.0")
         if (op.scope !== "ServerApiKey") {
             const platforms = op.scope === "AppApiKey" ? ["ios", "android"] : ["ios", "android", "browser"]
             assert.ok(platforms.includes(headers["x-shortify-platform"]))

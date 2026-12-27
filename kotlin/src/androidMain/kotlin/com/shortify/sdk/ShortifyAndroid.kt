@@ -12,6 +12,13 @@ import kotlinx.serialization.json.JsonObject
 object ShortifyAndroid {
     @JvmStatic
     @JvmOverloads
+    fun initialize(
+        application: Application, appId: String, appKey: String,
+        config: ShortifyConfig = ShortifyConfig(), analytics: AnalyticsOptions = AnalyticsOptions(),
+    ) = Shortify.initialize(application, appId, appKey, config, analytics)
+
+    @JvmStatic
+    @JvmOverloads
     fun shortLinks(clientKey: String, config: ShortifyConfig = ShortifyConfig()) =
         AsyncLinks(ShortLinks(clientKey, config))
 

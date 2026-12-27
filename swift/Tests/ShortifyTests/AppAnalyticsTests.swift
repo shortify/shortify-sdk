@@ -51,6 +51,121 @@ final class AppAnalyticsTests: XCTestCase {
         if FileManager.default.fileExists(atPath: folder.path) { try FileManager.default.removeItem(at: folder) }
     }
 
+    func testEquivalentClientsShareTheOwnerAndConflictsFailClosed() async throws {
+        let config = ShortifyConfig(environment: "test", baseURL: "https://EXAMPLE.test:443")
+        let a = try DeepLinks(appKey: "pk_app_live_test", config: config)
+        let b = try DeepLinks(appKey: "pk_app_live_test", config: .init(environment: "test", baseURL: "https://example.test"))
+        let app = a.appAnalytics(appId: "owner")
+        XCTAssertTrue(app === b.appAnalytics(appId: "owner"))
+        let conflict = try DeepLinks(appKey: "pk_app_live_other", config: config).appAnalytics(appId: "owner")
+        await conflict.enable()
+        await conflict.foreground()
+        let state = await conflict.status.state
+        XCTAssertEqual(state, .paused)
+        XCTAssertThrowsError(try b.analytics(appId: "owner", automatic: true))
+        let other = b.appAnalytics(appId: "separate")
+        XCTAssertFalse(app === other)
+        await app.close()
+        await other.close()
+    }
+
+    @MainActor
+    func testAutomaticStartupLateConsentVisibilityAndRecovery() async throws {
+        let app = make()
+        let links = try DeepLinks(appKey: "pk_app_live_fixture")
+        var attached = 0
+        var signal: @MainActor (Bool) -> Void = { _ in }
+        let options = AnalyticsOptions(autoTrackOpens: true, initialRun: .firstLaunch)
+        func startup() throws -> Shortify {
+            try Shortify.initialize(links: links, app: app, options: options) { changed in
+                attached += 1
+                signal = changed
+                changed(true)
+                return { attached -= 1 }
+            }
+        }
+        let sdk = try startup()
+        let other = try startup()
+        XCTAssertTrue(sdk === other)
+        await sdk.flush()
+        XCTAssertEqual(attached, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        let waiting = await sdk.status.state
+        XCTAssertEqual(waiting, .awaitingConsent)
+        await sdk.setConsent(.granted)
+        await other.setConsent(.granted)
+        signal(true)
+        await sdk.flush()
+        let first = await probe.calls
+        XCTAssertEqual(first.count, 1)
+        XCTAssertEqual(first.first?.events.first?.initialRun, .firstLaunch)
+        XCTAssertEqual(attached, 1)
+        let receipt = await sdk.status
+        XCTAssertEqual(receipt, .init(state: .accepted, lastAcceptedSequence: 1))
+        let mismatch = await sdk.setConsent(.granted, initialRun: .existing)
+        XCTAssertFalse(mismatch)
+        await probe.respond([.disabled])
+        signal(false)
+        signal(true)
+        await sdk.flush()
+        let disabled = await sdk.status
+        XCTAssertEqual(disabled, .init(state: .serverDisabled, lastAcceptedSequence: 1))
+        await other.retry()
+        let recovered = await sdk.status
+        XCTAssertEqual(recovered, .init(state: .accepted, lastAcceptedSequence: 3))
+        await other.setConsent(.denied)
+        XCTAssertEqual(attached, 0)
+        let stale = signal
+        stale(true)
+        _ = try startup()
+        await sdk.flush()
+        let cleared = await sdk.installationIdForErasure()
+        XCTAssertNil(cleared)
+        let calls = await probe.calls
+        XCTAssertEqual(calls.count, 3)
+        await sdk.setConsent(.granted)
+        stale(false)
+        stale(true)
+        await sdk.flush()
+        let fresh = await probe.calls
+        XCTAssertEqual(fresh.count, 4)
+        XCTAssertNotEqual(first.first?.installationId, fresh.last?.installationId)
+        XCTAssertEqual(fresh.last?.events.first?.initialRun, .unknown)
+        let denied = try Shortify.initialize(links: links, app: app, options: .init(consent: .denied)) { _ in
+            XCTFail("denial must never attach")
+            return {}
+        }
+        XCTAssertTrue(sdk === denied)
+        await sdk.flush()
+        let finalStatus = await sdk.status
+        XCTAssertEqual(finalStatus.state, .denied)
+        XCTAssertNil(finalStatus.lastAcceptedSequence)
+        XCTAssertEqual(attached, 0)
+        await sdk.close()
+        XCTAssertEqual(attached, 0)
+    }
+
+    func testFailedClearRequiresAnExplicitRetry() async throws {
+        let app = make()
+        try Data().write(to: folder)
+        let cleared = await app.disableAndClear()
+        XCTAssertFalse(cleared)
+        try FileManager.default.removeItem(at: folder)
+        await app.enable()
+        await app.foreground()
+        await app.flush()
+        let status = await app.status.state
+        XCTAssertEqual(status, .clearFailed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+        let retried = await app.disableAndClear()
+        XCTAssertTrue(retried)
+        await app.enable()
+        await app.foreground()
+        await app.flush()
+        let received = await probe.calls
+        XCTAssertEqual(received.count, 1)
+    }
+
     func testPrivacyManifestInPackage() throws {
         let url = try XCTUnwrap(Bundle.module.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
         let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)

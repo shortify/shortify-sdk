@@ -51,7 +51,7 @@ export class Transport {
       throw new TypeError("Invalid timeoutMs")
     }
     this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis)
-    this.#metadata = { "x-shortify-sdk-name": "shortify-js", "x-shortify-sdk-version": "0.1.0" }
+    this.#metadata = { "x-shortify-sdk-name": "shortify-js", "x-shortify-sdk-version": "0.2.0" }
     if (platform) {
       if (options.environment != null && !/^[!-~]+$/.test(options.environment)) {
         throw new TypeError("Invalid environment")

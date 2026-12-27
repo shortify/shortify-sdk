@@ -19,9 +19,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         play = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "shortify/play")
         play?.setMethodCallHandler { call, result ->
-            if (call.method == "analyticsDirectory") {
-                result.success(noBackupFilesDir.resolve("ShortifyAnalytics").absolutePath)
-            } else if (call.method != "attributionId") {
+            if (call.method != "attributionId") {
                 result.notImplemented()
             } else {
                 scope.launch {

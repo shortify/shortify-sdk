@@ -5,6 +5,8 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
@@ -31,7 +33,20 @@ data class AppEventsRequest(val appId: String, val installationId: String, val e
 @Serializable data class AcceptedOpen(val sequence: Int, val status: String)
 @Serializable data class AppEventsReceipt(val accepted: List<AcceptedOpen>)
 
-enum class AnalyticsIssue { STORAGE, DROPPED, PAUSED }
+enum class Consent { UNKNOWN, GRANTED, DENIED }
+data class AnalyticsOptions(
+    val autoTrackOpens: Boolean = false,
+    val consent: Consent = Consent.UNKNOWN,
+    val initialRun: InitialRun = InitialRun.UNKNOWN,
+)
+
+enum class AnalyticsIssue { STORAGE, DROPPED, PAUSED, CONFIGURATION }
+enum class AnalyticsState {
+    OFF, AWAITING_CONSENT, DENIED, WAITING_FOR_FOREGROUND, QUEUED, ACCEPTED, RETRYING,
+    LIMITED, SERVER_DISABLED, INVALID_CREDENTIALS, PAUSED, STORAGE_ERROR, CLEAR_FAILED,
+}
+
+data class AnalyticsStatus(val state: AnalyticsState, val lastAcceptedSequence: Int? = null)
 
 /** Single-writer, app-private, no-backup storage. Throw on any I/O failure. */
 interface AppAnalyticsStorage {
@@ -71,6 +86,13 @@ class AppAnalytics internal constructor(
     private val send: suspend (AppEventsRequest) -> AppEventsReceipt = { links.recordAppEvents(it).data },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : AutoCloseable {
+    private val updates = MutableStateFlow(AnalyticsStatus(AnalyticsState.OFF))
+    internal val changes = updates.asStateFlow()
+    val status get() = updates.value
+    private fun report(state: AnalyticsState, sequence: Int? = status.lastAcceptedSequence) {
+        updates.value = AnalyticsStatus(state, sequence)
+    }
+    private var mustClear = false
     private val namespace = links.http.analyticsKey(appId)
     private val ttl = (if (namespace.second) 1 else 7) * 86_400_000L
     private val version = appVersion?.takeIf(versionLabel::matches)
@@ -86,6 +108,8 @@ class AppAnalytics internal constructor(
     private var batchSize = 50
 
     private fun issue(kind: AnalyticsIssue) { try { onIssue(kind) } catch (_: Exception) { /* Host callback */ } }
+    internal fun conflictingHistory() = issue(AnalyticsIssue.CONFIGURATION)
+
     private fun pause() {
         enabled = false
         writer?.cancel()
@@ -102,16 +126,30 @@ class AppAnalytics internal constructor(
             if (!scope.isActive) return
             try { block() }
             catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { pause(); issue(AnalyticsIssue.STORAGE) }
+            catch (_: Exception) {
+                pause()
+                report(if (mustClear) AnalyticsState.CLEAR_FAILED else AnalyticsState.STORAGE_ERROR)
+                issue(AnalyticsIssue.STORAGE)
+            }
         }
     }
 
     suspend fun enable(initialRun: InitialRun = InitialRun.UNKNOWN) = guarded {
+        if (mustClear) return@guarded
+        if (enabled && initial != initialRun) issue(AnalyticsIssue.CONFIGURATION)
         if (!enabled) {
             enabled = true
+            report(AnalyticsState.WAITING_FOR_FOREGROUND)
             initial = initialRun
             if (visible) record()
         }
+    }
+
+    /** Unknown permission stops delivery without reading or erasing the queue. */
+    suspend fun suspendCollection() = guarded {
+        visible = false
+        pause()
+        if (!mustClear) report(AnalyticsState.AWAITING_CONSENT)
     }
 
     suspend fun foreground() = guarded {
@@ -134,18 +172,46 @@ class AppAnalytics internal constructor(
     /** Wipes the local ID and queue even when the current process never enabled collection. */
     suspend fun disableAndClear(): Boolean = withContext(NonCancellable) {
         lock.withLock {
+            if (!scope.isActive) return@withLock false
             visible = false
             pause()
-            try { storage.replace(namespace.first, null); true }
-            catch (_: Exception) { issue(AnalyticsIssue.STORAGE); false }
+            mustClear = true
+            try {
+                storage.replace(namespace.first, null)
+                mustClear = false
+                report(AnalyticsState.DENIED, null)
+                true
+            } catch (_: Exception) {
+                // Best effort if deletion alone is unavailable. Never reload the old identity.
+                try { storage.replace(namespace.first, "revoked") } catch (_: Exception) { /* persist host denial */ }
+                report(AnalyticsState.CLEAR_FAILED, null)
+                issue(AnalyticsIssue.STORAGE)
+                false
+            }
         }
     }
 
     /** Stop retries and in-flight requests. Preserves an authorized offline queue. */
-    override fun close() { scope.cancel() }
+    internal var release: () -> Unit = {}
+    override fun close() {
+        // Drain any pending file operation before permitting a replacement owner.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { closeAndRelease() }
+    }
+
+    internal suspend fun closeAndRelease(): Boolean = lock.withLock {
+        if (mustClear) return@withLock false
+        if (scope.isActive) {
+            pause()
+            report(AnalyticsState.OFF, null)
+            scope.cancel()
+            release()
+        }
+        true
+    }
 
     private suspend fun load(): OpenState {
         val raw = storage.read(namespace.first) ?: return OpenState(Uuid.random().toString())
+        if (raw == "revoked") { mustClear = true; error("Retry clearing app analytics") }
         require(raw.length <= 131072)
         val s = Json.decodeFromString<OpenState>(raw)
         require(uuidV4.matches(s.id) && s.sequence > 0 && s.events.size <= 200)
@@ -177,7 +243,7 @@ class AppAnalytics internal constructor(
     private suspend fun record() {
         val data = state ?: load().also { state = it }
         val time = now()
-        if (time < data.until) return
+        if (time < data.until) { report(AnalyticsState.LIMITED); return }
         prune(data)
         if (data.events.size == 200) {
             data.events.removeAt(if (data.events.first().sequence == 1) 1 else 0)
@@ -187,6 +253,7 @@ class AppAnalytics internal constructor(
         val sequence = ++data.sequence
         data.events.add(AppOpen(sequence, utcMillis(time), initial.takeIf { sequence == 1 }, version, os))
         save(data)
+        report(AnalyticsState.QUEUED)
         start()
     }
 
@@ -216,9 +283,12 @@ class AppAnalytics internal constructor(
                 val wait = maxOf(data.retryAt, data.until) - now()
                 if (!visible || data.events.isEmpty() || wait > 0) {
                     writer = null
-                    if (visible && data.events.isNotEmpty()) timer = scope.launch {
-                        delay(wait)
-                        lock.withLock { timer = null; start() }
+                    if (visible && data.events.isNotEmpty()) {
+                        report(if (data.until > now()) AnalyticsState.LIMITED else AnalyticsState.RETRYING)
+                        timer = scope.launch {
+                            delay(wait)
+                            lock.withLock { timer = null; start() }
+                        }
                     }
                 } else {
                     outgoing = AppEventsRequest(appId, data.id, data.events.take(batchSize))
@@ -255,6 +325,7 @@ class AppAnalytics internal constructor(
                     data.retryAt = 0
                     save(data)
                     pause()
+                    report(AnalyticsState.SERVER_DISABLED)
                     issue(AnalyticsIssue.PAUSED)
                     return
                 }
@@ -270,7 +341,12 @@ class AppAnalytics internal constructor(
                     save(data)
                     return
                 }
-                else -> { pause(); issue(AnalyticsIssue.PAUSED); return }
+                else -> {
+                    pause()
+                    report(if (status == 401 || status == 403) AnalyticsState.INVALID_CREDENTIALS else AnalyticsState.PAUSED)
+                    issue(AnalyticsIssue.PAUSED)
+                    return
+                }
             }
             issue(AnalyticsIssue.DROPPED)
         }
@@ -280,5 +356,11 @@ class AppAnalytics internal constructor(
         failures = 0
         batchSize = 50
         save(data)
+        when {
+            data.until > now() -> report(AnalyticsState.LIMITED)
+            error == null -> report(if (data.events.isEmpty()) AnalyticsState.ACCEPTED else AnalyticsState.QUEUED,
+                sent.last().sequence)
+            data.events.isEmpty() -> report(AnalyticsState.PAUSED)
+        }
     }
 }

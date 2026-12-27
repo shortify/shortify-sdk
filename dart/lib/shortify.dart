@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:math';
 
 part 'src/app_analytics.dart';
+part 'src/initialize.dart';
 part 'src/models.dart';
 part 'src/http.dart';
 
@@ -74,7 +75,7 @@ final class ShortLinks extends LinkClient {
 
 /// For links belonging to a single registered app. Supply its App API Key.
 final class DeepLinks extends LinkClient {
-  final _controllers = <String, AppAnalytics>{};
+  static final _controllers = <String, AppAnalytics>{};
 
   /// Dormant until enabled. Use one storage owner per app and environment.
   AppAnalytics appAnalytics({
@@ -85,17 +86,30 @@ final class DeepLinks extends LinkClient {
     DateTime Function()? clock,
     void Function(AnalyticsIssue)? onIssue,
   }) =>
-      _controllers.putIfAbsent(
-          appId,
-          () => AppAnalytics._(
-                _http,
-                appId,
-                storage,
-                appVersion,
-                osMajor,
-                clock ?? DateTime.now,
-                onIssue,
-              ));
+      _claim(appId, storage, appVersion, osMajor, clock, onIssue, null);
+
+  AppAnalytics _claim(
+      String appId,
+      AppAnalyticsStorage storage,
+      String? appVersion,
+      int? osMajor,
+      DateTime Function()? clock,
+      void Function(AnalyticsIssue)? onIssue,
+      AnalyticsAdapter? adapter) {
+    final candidate = AppAnalytics._(_http, appId, storage, appVersion, osMajor,
+        clock ?? DateTime.now, onIssue, adapter);
+    final existing = _controllers[candidate._key];
+    if (existing != null) {
+      if (existing._http._key != _http._key ||
+          existing._http.config.timeout != _http.config.timeout ||
+          !identical(existing._storage, storage) ||
+          !identical(existing._adapter, adapter)) {
+        throw StateError('Use one key, storage and lifecycle mode per app');
+      }
+      return existing;
+    }
+    return _controllers[candidate._key] = candidate;
+  }
 
   Future<Response<AppEventsReceipt>> recordAppEvents(AppEventsRequest batch) =>
       _http.send('app-events', batch._fields, AppEventsReceipt._,

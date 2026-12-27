@@ -23,6 +23,21 @@ for sdk do
             dotnet pack Shortify --no-restore) ;;
         dart) (cd dart && dart pub get && dart format --output=none --set-exit-if-changed lib test &&
             dart analyze --fatal-infos && node ../contract/run.mjs mobile dart run test/contract.dart) ;;
+        flutter)
+            (cd flutter
+             # Use the sibling core while developing an unreleased pair.
+             if [ ! -f pubspec_overrides.yaml ]; then
+                 trap 'rm -f pubspec_overrides.yaml' EXIT
+                 printf 'dependency_overrides:\n  shortify:\n    path: ../dart\n' > pubspec_overrides.yaml
+             fi
+             flutter pub get && flutter analyze && flutter test)
+            (cd examples/flutter && flutter pub get && flutter analyze && flutter test)
+            ;;
+        react-native)
+            (cd javascript && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+            (cd examples/react-native && npm ci --ignore-scripts --install-links --no-audit --no-fund &&
+                ./node_modules/.bin/tsc --noEmit && npm test -- --runInBand)
+            ;;
         java) (cd java && node ../contract/run.mjs server ../kotlin/gradlew test publishAllPublicationsToLocalBuildRepository) ;;
         swift) node contract/run.mjs mobile swift test -Xswiftc -strict-concurrency=complete ;;
         kotlin)

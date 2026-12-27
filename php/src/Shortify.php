@@ -95,7 +95,7 @@ final readonly class Transport
     {
         $headers = [
             'api-key: ' . $this->key, 'Accept: application/json',
-            'X-Shortify-Sdk-Name: shortify-php', 'X-Shortify-Sdk-Version: 0.1.0',
+            'X-Shortify-Sdk-Name: shortify-php', 'X-Shortify-Sdk-Version: 0.2.0',
         ];
         if ($idempotencyKey !== null) {
             if (!preg_match('/\A[!-~]{1,255}\z/', $idempotencyKey)) {

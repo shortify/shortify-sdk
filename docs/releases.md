@@ -4,7 +4,7 @@ The [checks workflow](../.github/workflows/checks.yml) tests pull requests and c
 
 ## Routine release
 
-1. Run `python3 ci/version.py --bump 0.1.1` for a new version. Replace the release notes placeholders in both changelogs. Review the diff, run `sh check.sh contract`, then merge the candidate into `main`. The initial version is already prepared.
+1. Run `python3 ci/version.py --bump 0.2.1` for a new version. Replace the release notes placeholders in the root, Dart and Flutter changelogs. Review the diff, run `sh check.sh contract`, then merge the candidate into `main`. The initial version is already prepared.
 2. Start **Release SDKs** on `main` with the exact number from `VERSION` and target `verify`. Review the checks and artifacts. Confirm registry ownership, API compatibility, notices and signed mobile link behavior before publication.
 3. Start it again on `main` with target `github`. Review the commit in the `release` environment. Approval creates `vX.Y.Z` for SwiftPM and Composer and `go/vX.Y.Z` for the Go submodule at the same commit. It also creates the GitHub release with a standalone Swift package and checksum. This is a public source release.
 4. Select the new **tag** `vX.Y.Z` when starting the workflow for a specific registry. The CLI examples below also work when the web interface only lists branches. Each selected registry requires environment approval. For the first release, select individual targets and follow the [first release checklist](#first-release-checklist). Use `all` only for later releases when all seven registries are ready and none has this version.
@@ -37,6 +37,10 @@ For GitHub trusted publishers use owner `shortify`, repository `shortify-sdk` an
 | `rubygems` | `shortify-sdk` | Set up a [pending RubyGems publisher](https://guides.rubygems.org/trusted-publishing/) and set `RUBYGEMS_OWNER` to the account's numeric owner ID for the first release. |
 | `crates-io` | `shortify` | For the first upload use a short-lived `CRATES_IO_BOOTSTRAP_TOKEN` secret with permission to publish a new crate. Configure [trusted publishing](https://crates.io/docs/trusted-publishing) after creation, remove the secret and revoke the token. |
 | `pub-dev` | `shortify` | [Publish the first version](https://dart.dev/tools/pub/publishing) from the checked-out release tag with `cd dart && dart pub publish` using a Google account. Transfer it to the verified publisher. Configure [automated publishing](https://dart.dev/tools/pub/automated-publishing) for subsequent releases as described below. |
+
+### Mobile adapters
+
+The npm tarball ships the React Native entry point and its Android and iOS storage module. Check a fresh install with native autolinking. The Flutter adapter is distributed from the `flutter` path on the release tag and uses the published `shortify` core. Verify both after pub.dev indexes the release. The adapter has no independent registry credential. Run `sh check.sh react-native flutter` and the [foreground checks](mobile-analytics.md) before tagging.
 
 ### First release checklist
 

@@ -3,7 +3,6 @@ import SwiftUI
 
 @main
 struct ShortifyExample: App {
-    @Environment(\.scenePhase) private var phase
     @StateObject private var opens = TestOpens()
     // Configure these together with the Associated Domains entitlement.
     private let host = "go.example.com"
@@ -15,49 +14,66 @@ struct ShortifyExample: App {
             LinkScreen(
                 host: host,
                 client: Self.appKey.hasSuffix("_replace_me") ? nil : try? DeepLinks(appKey: Self.appKey),
-                phase: phase,
                 opens: opens
             )
         }
-        .onChange(of: phase) { opens.visibility($0) }
     }
 }
 
 @MainActor
 private final class TestOpens: ObservableObject {
-    @Published var enabled = false
-    @Published var clearFailed = false
-    private var task: Task<Void, Never>?
-    private lazy var analytics = (try? DeepLinks(appKey: ShortifyExample.appKey, config: .init(environment: "test")))?
-        .appAnalytics(appId: ShortifyExample.analyticsAppId)
+    @Published private(set) var enabled = false
+    @Published private(set) var delivery = "Waiting for permission"
+    @Published private(set) var accepted = "—"
+    @Published private(set) var clearFailed = false
+    private var sdk: Shortify?
+    private let preference = "opens-test-" + ShortifyExample.analyticsAppId
+    private var observation: Task<Void, Never>?
 
-    func visibility(_ phase: ScenePhase) {
-        guard enabled, let analytics, phase != .inactive else { return }
-        let prior = task
-        task = Task {
-            await prior?.value
-            if phase == .active { await analytics.foreground() }
-            if phase == .background { await analytics.background() }
+    init() {
+        let id = ShortifyExample.analyticsAppId
+        let key = ShortifyExample.appKey
+        guard !id.isEmpty, !key.hasSuffix("_replace_me") else { return }
+        let consent: Consent
+        switch UserDefaults.standard.string(forKey: preference) {
+        case "granted": consent = .granted
+        case "denied": consent = .denied
+        default: consent = .unknown
         }
+        enabled = consent == .granted
+        do {
+            let client = try Shortify.initialize(
+                appId: id, appKey: key, config: .init(environment: "test"),
+                analytics: .init(autoTrackOpens: true, consent: consent, initialRun: .unknown)
+            )
+            sdk = client
+            observation = Task { [weak self] in
+                for await status in await client.statuses() {
+                    guard let self else { return }
+                    self.delivery = status.state.rawValue
+                    self.accepted = status.lastAcceptedSequence.map(String.init) ?? "—"
+                    self.clearFailed = status.state == .clearFailed
+                }
+            }
+        } catch { delivery = "Check your app configuration" }
     }
 
-    func allow(_ phase: ScenePhase) {
-        guard let analytics else { return }
+    func allowOrRetry() {
+        guard let sdk, !clearFailed else { return }
+        if enabled { Task { await sdk.retry() }; return }
         enabled = true
-        let prior = task
-        task = Task { await prior?.value; await analytics.enable() }
-        visibility(phase)
+        UserDefaults.standard.set("granted", forKey: preference)
+        Task { await sdk.setConsent(.granted) }
     }
 
     func clear() {
-        guard let analytics else { return }
+        guard let sdk else { return }
         enabled = false
-        let prior = task
-        task = Task {
-            await prior?.value
-            clearFailed = await !analytics.disableAndClear()
-        }
+        UserDefaults.standard.set("denied", forKey: preference)
+        Task { await sdk.setConsent(.denied) }
     }
+
+    deinit { observation?.cancel() }
 }
 
 private struct Request: Equatable {
@@ -72,7 +88,6 @@ private enum ScreenState {
 private struct LinkScreen: View {
     let host: String
     let client: DeepLinks?
-    let phase: ScenePhase
     @ObservedObject var opens: TestOpens
     @State private var request: Request?
     @State private var state: ScreenState = .idle
@@ -106,9 +121,11 @@ private struct LinkScreen: View {
                     .buttonStyle(.borderedProminent).controlSize(.large).tint(.indigo)
                     ResultView(state: state)
                     if client != nil && !ShortifyExample.analyticsAppId.isEmpty {
-                        Button(opens.enabled ? "Test opens enabled" : "Share a random ID and app opens in Test") {
-                            opens.allow(phase)
-                        }.disabled(opens.enabled)
+                        Text("Delivery · \(opens.delivery)")
+                        Text("Last accepted sequence · \(opens.accepted)")
+                        Button(opens.enabled ? "Retry delivery" : "Share a random ID and app opens in Test") {
+                            opens.allowOrRetry()
+                        }.disabled(opens.clearFailed)
                         Button("Stop and clear saved opens") { opens.clear() }
                         if opens.clearFailed { Text("Could not clear saved opens") }
                     }
@@ -165,5 +182,5 @@ private struct ResultView: View {
     }
 }
 
-#Preview("Offline") { LinkScreen(host: "go.example.com", client: nil, phase: .active, opens: TestOpens()) }
+#Preview("Offline") { LinkScreen(host: "go.example.com", client: nil, opens: TestOpens()) }
 #Preview("Product") { ResultView(state: .product("Green tea")).padding() }

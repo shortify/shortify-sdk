@@ -2,7 +2,7 @@ import Foundation
 
 /// Scoped link client. The app decides when to record a click or event.
 public class LinkClient: @unchecked Sendable {
-    fileprivate let transport: Transport
+    let transport: Transport
 
     fileprivate init(_ transport: Transport) { self.transport = transport }
 
@@ -71,8 +71,7 @@ public final class ShortLinks: LinkClient, @unchecked Sendable {
 
 /// App-bound deep links only. Pass the App API Key for this iOS app.
 public final class DeepLinks: LinkClient, @unchecked Sendable {
-    private let analyticsLock = NSLock()
-    private var controllers: [String: AppAnalytics] = [:]
+    private static let analyticsOwners = AnalyticsOwners()
 
     public func recordAppEvents(_ batch: AppEventsRequest) async throws -> Response<AppEventsReceipt> {
         guard (1...50).contains(batch.events.count) else {
@@ -86,17 +85,36 @@ public final class DeepLinks: LinkClient, @unchecked Sendable {
                              appVersion: String? = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
                              osMajor: Int? = ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
                              onIssue: @escaping @Sendable (AnalyticsIssue) -> Void = { _ in }) -> AppAnalytics {
-        analyticsLock.lock()
-        defer { analyticsLock.unlock() }
-        if let existing = controllers[appId] { return existing }
-        let http = transport
-        let controller = AppAnalytics(appId: appId, origin: http.origin, environment: http.environment,
-                                      appVersion: appVersion, osMajor: osMajor, onIssue: onIssue) { batch in
-            let receipt: Response<AppEventsReceipt> = try await http.send("app-events", batch, expectedStatus: 202)
-            return receipt.data
+        do {
+            return try analytics(appId: appId, appVersion: appVersion, osMajor: osMajor,
+                                 onIssue: onIssue, automatic: false)
+        } catch {
+            // Preserve the nonthrowing legacy signature without permitting a second writer.
+            onIssue(.configuration)
+            return AppAnalytics(appId: appId, origin: transport.origin, environment: transport.environment,
+                                appVersion: nil, osMajor: nil, rejected: true) { _ in
+                throw ShortifyError("invalid_config", "Conflicting analytics configuration.")
+            }
         }
-        controllers[appId] = controller
-        return controller
+    }
+
+    func analytics(appId: String,
+                   appVersion: String? = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
+                   osMajor: Int? = ProcessInfo.processInfo.operatingSystemVersion.majorVersion,
+                   onIssue: @escaping @Sendable (AnalyticsIssue) -> Void = { _ in },
+                   automatic: Bool) throws -> AppAnalytics {
+        let http = transport
+        guard ["live", "test"].contains(http.environment), (1...128).contains(appId.utf8.count),
+              appId.range(of: "[^A-Za-z0-9_-]", options: .regularExpression) == nil else {
+            throw ShortifyError("invalid_config", "Expected a mobile app ID and live or test environment.")
+        }
+        return try Self.analyticsOwners.claim(appId: appId, http: http, automatic: automatic) { release in
+            AppAnalytics(appId: appId, origin: http.origin, environment: http.environment,
+                         appVersion: appVersion, osMajor: osMajor, onIssue: onIssue, release: release) { batch in
+                let receipt: Response<AppEventsReceipt> = try await http.send("app-events", batch, expectedStatus: 202)
+                return receipt.data
+            }
+        }
     }
 
     public init(appKey: String, config: ShortifyConfig = .init()) throws {

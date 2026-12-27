@@ -33,9 +33,25 @@ export interface AppAnalyticsOptions {
   appVersion?: string
   osMajor?: number
   now?: () => number
-  onIssue?: (issue: "storage" | "dropped" | "paused") => void
+  onIssue?: (issue: "storage" | "dropped" | "paused" | "configuration") => void
+}
+export type Consent = "unknown" | "granted" | "denied"
+export type AnalyticsState = "off" | "awaiting_consent" | "denied" | "waiting_for_foreground" |
+  "queued" | "accepted" | "retrying" | "limited" | "server_disabled" | "invalid_credentials" |
+  "paused" | "storage_error" | "clear_failed"
+
+export interface AnalyticsStatus {
+  readonly state: AnalyticsState
+  /** Last validated receipt this process. Never an installation ID. */
+  readonly lastAcceptedSequence: number | null
 }
 export interface AppAnalytics {
+  readonly status: AnalyticsStatus
+  subscribe(listener: (status: AnalyticsStatus) => void): () => void
+  /** Pause without deleting a pending authorized queue. */
+  suspend(): Promise<void>
+  /** End the owner after all app users have finished. Preserves the queue. */
+  close(): Promise<void>
   enable(initialRun?: InitialRun): Promise<void>
   foreground(): Promise<void>
   background(): Promise<void>
@@ -82,11 +98,22 @@ export function appController(
   options: AppAnalyticsOptions,
   { key, test }: { key: string; test: boolean },
   send: (body: AppEventsRequest, opts?: RequestOptions) => Promise<Result<AppEventsReceipt>>,
+  release: () => void = () => {},
 ): AppAnalytics {
   const { appId, appVersion, osMajor, storage, randomUUID, now = Date.now } = options
   const ttl = (test ? 1 : 7) * 86400000
   let state: State | undefined
   let enabled = false, visible = false, generation = 0
+  let closed = false, mustClear = false
+  let status: AnalyticsStatus = Object.freeze({ state: "off", lastAcceptedSequence: null })
+  const listeners = new Set<(status: AnalyticsStatus) => void>()
+  function notify(listener: (status: AnalyticsStatus) => void) {
+    try { listener(status) } catch { /* a diagnostic must never disrupt collection */ }
+  }
+  function report(state: AnalyticsState, lastAcceptedSequence = status.lastAcceptedSequence) {
+    status = Object.freeze({ state, lastAcceptedSequence })
+    listeners.forEach(notify)
+  }
   let launch: InitialRun = "unknown"
   let max = 50, failures = 0
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -94,7 +121,7 @@ export function appController(
   let writes = Promise.resolve()
   let draining: Promise<void> | undefined
 
-  function issue(kind: "storage" | "dropped" | "paused") {
+  function issue(kind: "storage" | "dropped" | "paused" | "configuration") {
     try { options.onIssue?.(kind) } catch { /* never disrupt the host */ }
   }
   function pause() {
@@ -111,9 +138,9 @@ export function appController(
   function serial(action: () => Promise<void>) {
     const token = generation
     writes = writes.then(async () => {
-      if (token !== generation) return
+      if (closed || token !== generation) return
       try { await action() } catch {
-        if (token === generation) { pause(); issue("storage") }
+        if (token === generation) { pause(); report(mustClear ? "clear_failed" : "storage_error"); issue("storage") }
       }
     })
     return writes
@@ -135,12 +162,13 @@ export function appController(
     if (!state) {
       const raw = await storage.read(key)
       if (token !== generation) return
+      if (raw === "revoked") { mustClear = true; throw Error() }
       const id = raw === null ? await randomUUID() : undefined
       if (token !== generation) return
       if (raw === null && (typeof id !== "string" || !uuid.test(id))) throw Error()
       state = raw === null ? { id: id!, sequence: 0, until: 0, events: [] } : decode(raw)
     }
-    if (now() < state.until) return
+    if (now() < state.until) { report("limited"); return }
     prune(state)
     const sequence = ++state.sequence
     if (!validSequence(sequence)) throw Error()
@@ -154,7 +182,7 @@ export function appController(
     }
     state.events.push(event)
     await save(state)
-    if (token === generation) void flush()
+    if (token === generation) { report("queued"); void flush() }
   }
 
   function retryDeadline(seconds = 0) {
@@ -172,6 +200,7 @@ export function appController(
         clearTimeout(timer)
         const wait = Math.max(data.retryAt ?? 0, data.until) - now()
         if (wait > 0) {
+          report(data.until > now() ? "limited" : "retrying")
           timer = setTimeout(() => void flush(), Math.min(wait, 2147483647))
           return
         }
@@ -202,7 +231,7 @@ export function appController(
             data.events = []
             delete data.retryAt
             await save(data)
-            if (token === generation) { pause(); issue("paused") }
+            if (token === generation) { pause(); report("server_disabled"); issue("paused") }
             return
           } else if (status === 429 && code === "app_analytics_limit") {
             data.until = now() + Math.min(604800, Math.max(1, retryAfter ?? 3600)) * 1000
@@ -215,7 +244,12 @@ export function appController(
             data.retryAt = retryDeadline(retryAfter)
             await save(data)
             return
-          } else { pause(); issue("paused"); return }
+          } else {
+            pause()
+            report(status === 401 || status === 403 ? "invalid_credentials" : "paused")
+            issue("paused")
+            return
+          }
           issue("dropped")
         }
         const ids = new Set(remove.map(row => row.sequence))
@@ -224,6 +258,9 @@ export function appController(
         delete data.retryAt
         max = 50
         await save(data)
+        if (token !== generation) return
+        if (error) report(data.until > now() ? "limited" : data.events.length ? "queued" : "paused")
+        else report(data.events.length ? "queued" : "accepted", body.events[body.events.length - 1]!.sequence)
       })
     }
   }
@@ -235,10 +272,28 @@ export function appController(
     return draining
   }
   return {
+    get status() { return status },
+    subscribe(listener) {
+      if (!closed) listeners.add(listener)
+      notify(listener)
+      return () => { listeners.delete(listener) }
+    },
+    suspend() {
+      if (closed || mustClear) return writes
+      pause()
+      visible = false
+      if (!mustClear) report("awaiting_consent")
+      return writes
+    },
     enable(initialRun = "unknown") {
       return serial(async () => {
-        if (enabled) return
+        if (mustClear) { report("clear_failed"); return }
+        if (enabled) {
+          if (launch !== initialRun) issue("configuration")
+          return
+        }
         enabled = true
+        report("waiting_for_foreground")
         launch = initial.includes(initialRun) ? initialRun : "unknown"
         if (visible) await record()
       })
@@ -259,12 +314,35 @@ export function appController(
       return enabled ? state?.id ?? null : null
     },
     disableAndClear() {
+      if (closed) return Promise.reject(Error("App analytics owner is closed"))
       pause()
       visible = false
-      // Queue the deletion even if the host immediately enables again.
-      const clear = writes.then(() => storage.replace(key, null))
-      writes = clear.catch(() => { pause(); issue("storage") })
+      mustClear = true
+      const token = generation
+      // If deletion fails, leave a non-identifying marker when possible. A new
+      // process must fail closed even if an old grant is supplied by mistake.
+      const clear = writes.then(async () => {
+        try { await storage.replace(key, null) }
+        catch {
+          try { await storage.replace(key, "revoked") } catch { /* host must persist denial */ }
+          throw Error("Could not clear app analytics")
+        }
+        if (token === generation) { mustClear = false; report("denied", null) }
+      })
+      writes = clear.catch(() => {
+        if (token === generation) { pause(); report("clear_failed", null); issue("storage") }
+      })
       return clear
+    },
+    async close() {
+      if (closed) return
+      if (mustClear) throw Error("Retry clearing before closing app analytics")
+      closed = true
+      pause()
+      await writes
+      listeners.clear()
+      report("off", null)
+      release()
     },
   }
 }

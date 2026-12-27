@@ -7,6 +7,43 @@ void expect(bool ok, String reason) {
   if (!ok) throw StateError(reason);
 }
 
+final class _Adapter implements AnalyticsAdapter, AppAnalyticsStorage {
+  final files = <String, String>{};
+  bool failDelete = false;
+  int attached = 0, reads = 0;
+  late void Function(bool) signal;
+  @override
+  AppAnalyticsStorage get storage => this;
+  @override
+  Future<String?> read(String key) async {
+    reads++;
+    return files[key];
+  }
+
+  @override
+  Future<void> replace(String key, String? value) async {
+    if (value == null) {
+      if (failDelete) throw StateError('private');
+      files.remove(key);
+    } else {
+      files[key] = value;
+    }
+  }
+
+  @override
+  Future<({String? appVersion, int? osMajor})> metadata() async =>
+      (appVersion: '1.0', osMajor: 18);
+  @override
+  void Function() observe(void Function(bool) changed) {
+    attached++;
+    signal = changed;
+    changed(true);
+    return () {
+      attached--;
+    };
+  }
+}
+
 Future<void> analyticsTests() async {
   final dir = await Directory.systemTemp.createTemp('shortify-dart-test-');
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
@@ -63,11 +100,13 @@ Future<void> analyticsTests() async {
         }
       else
         'error': {
-          'code': status == 409
-              ? 'sequence_conflict'
-              : status == 429
-                  ? 'rate_limited'
-                  : 'too_large',
+          'code': status == 403
+              ? 'app_analytics_disabled'
+              : status == 409
+                  ? 'sequence_conflict'
+                  : status == 429
+                      ? 'rate_limited'
+                      : 'too_large',
           'message': 'test',
           'details': {
             'indexes': [1]
@@ -80,7 +119,9 @@ Future<void> analyticsTests() async {
     await req.response.close();
   });
   final app = controller();
-  final next = controller();
+  final alias = controller();
+  expect(identical(alias, app), 'duplicate cross-client writer');
+  var next = alias;
   final live = controller(env: 'live');
   try {
     await app.foreground();
@@ -94,6 +135,8 @@ Future<void> analyticsTests() async {
       await app.background();
     }
     expect(calls.length == 1, 'backoff or foreground dedupe');
+    await app.close();
+    next = controller();
     await next.enable();
     await next.foreground();
     await next.flush();
@@ -118,7 +161,10 @@ Future<void> analyticsTests() async {
         first['initialRun'] == 'existing' &&
             first['occurredAt'] == '2026-12-02T00:00:00.000Z',
         'first run status');
-    expect(issues.length == 1 && issues.single == AnalyticsIssue.dropped,
+    expect(
+        issues.length == 2 &&
+            issues.first == AnalyticsIssue.configuration &&
+            issues.last == AnalyticsIssue.dropped,
         'indexed rejection');
     await next.background();
     await live.enable();
@@ -139,6 +185,94 @@ Future<void> analyticsTests() async {
     await next.flush();
     await live.disableAndClear();
     expect(await dir.list().isEmpty, 'withdrawal must clear every queue');
+    block = false;
+    final adapter = _Adapter();
+    final config = ShortifyConfig(
+        baseUrl: base, platform: NativePlatform.ios, environment: 'test');
+    MobileSdk startup() => MobileSdk.initialize(
+        appId: 'automatic',
+        appKey: 'pk_app_live_test',
+        config: config,
+        adapter: adapter,
+        analytics: const AnalyticsOptions(
+            autoTrackOpens: true, initialRun: InitialRun.firstLaunch));
+    final sdk = startup(), second = startup();
+    await sdk.ready;
+    expect(
+        identical(sdk, second) && adapter.attached == 0 && adapter.reads == 0,
+        'startup before permission');
+    var rejected = false;
+    try {
+      DeepLinks('pk_app_live_test', config: config)
+          .appAnalytics(appId: 'automatic', storage: adapter);
+    } on StateError {
+      rejected = true;
+    }
+    expect(rejected, 'mixed manual and automatic mode');
+    final count = calls.length;
+    await Future.wait(
+        [sdk.setConsent(Consent.granted), second.setConsent(Consent.granted)]);
+    adapter.signal(true);
+    await sdk.flush();
+    final event = (calls.last['events'] as List).single as Json;
+    expect(
+        adapter.attached == 1 &&
+            calls.length == count + 1 &&
+            sdk.status.lastAcceptedSequence == 1 &&
+            event['initialRun'] == 'first_launch' &&
+            event['appVersion'] == '1.0',
+        'duplicate startup or missing receipt');
+    final old = calls.last['installationId'];
+    replies.add(403);
+    adapter.signal(false);
+    adapter.signal(true);
+    await sdk.flush();
+    expect(sdk.status.state == AnalyticsState.serverDisabled,
+        'missing server diagnostics');
+    await sdk.retry();
+    expect(sdk.status.lastAcceptedSequence == 3, 'missing recovery');
+    final stale = adapter.signal;
+    adapter.failDelete = true;
+    expect(!await second.setConsent(Consent.denied), 'deletion failure hidden');
+    expect(
+        sdk.status.state == AnalyticsState.clearFailed &&
+            adapter.files.values.single == 'revoked',
+        'failed clear did not protect old identity');
+    expect(!await sdk.setConsent(Consent.granted),
+        'reactivated after clear failure');
+    adapter.failDelete = false;
+    expect(await sdk.setConsent(Consent.denied), 'deletion retry');
+    await startup().ready;
+    stale(false);
+    stale(true);
+    await sdk.flush();
+    expect(
+        adapter.attached == 0 &&
+            adapter.files.isEmpty &&
+            calls.length == count + 3,
+        'client resurrected old state');
+    await sdk.setConsent(Consent.granted);
+    await sdk.flush();
+    expect(
+        calls.last['installationId'] != old &&
+            sdk.status.lastAcceptedSequence == 1,
+        'fresh identity');
+    final denied = MobileSdk.initialize(
+        appId: 'automatic',
+        appKey: 'pk_app_live_test',
+        config: config,
+        adapter: adapter,
+        analytics: const AnalyticsOptions(consent: Consent.denied));
+    expect(
+        identical(sdk, denied) &&
+            await denied.ready &&
+            sdk.status.state == AnalyticsState.denied &&
+            adapter.attached == 0 &&
+            adapter.files.isEmpty,
+        'changed startup settings blocked withdrawal');
+    await sdk.close();
+    await next.close();
+    await live.close();
     final prefix =
         'opens-v1|https://${'a' * 63}.example.test|${'x' * 128}|ios|';
     await storage.replace('${prefix}test', 'pending');
